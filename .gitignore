@@ -1,0 +1,9 @@
+# Our private Python box, not needed on GitHub
+backend/venv/
+
+# Secret keys, never share these
+.env
+
+# Python's temporary compiled files
+__pycache__/
+*.pyc   

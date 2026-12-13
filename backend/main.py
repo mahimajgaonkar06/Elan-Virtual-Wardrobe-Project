@@ -3,6 +3,9 @@
 # Import the FastAPI class from the fastapi package we installed
 from fastapi import FastAPI
 
+# CORSMiddleware decides which websites are allowed to call our backend
+from fastapi.middleware.cors import CORSMiddleware
+
 # Import the Supabase connection we created in supabase_client.py
 from supabase_client import supabase
 
@@ -12,6 +15,17 @@ from auth import router as auth_router
 # Create our app. Every feature we build later (register, login, wardrobe...)
 # will be attached to this "app" object.
 app = FastAPI(title="élan Backend")
+
+# CORS: the browser blocks a web page from calling a server at a different
+# address, unless that server allows it. While we develop, we allow pages
+# running on localhost or 127.0.0.1 (any port), which is where Flutter Web runs.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Plug the authentication routes into our app.
 # After this line, /auth/register exists.

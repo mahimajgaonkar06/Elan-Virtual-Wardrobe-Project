@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:elan/theme/app_colors.dart';
+import 'package:elan/data/wardrobe_store.dart';
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
@@ -26,7 +27,20 @@ class HomePage extends StatelessWidget {
                   _navItem(context, 'Home', '/home'),
                   _navItem(context, 'About Us', '/about'),
                   _navItem(context, 'Wardrobe', '/wardrobe'),
-                  _navItem(context, 'Try-On', '/try-on'),
+                  AnimatedBuilder(
+                    animation: WardrobeStore.instance,
+                    builder: (context, child) {
+                      final empty = WardrobeStore.instance.isEmpty;
+                      return TextButton(
+                        onPressed: empty ? null : () => context.go('/try-on'),
+                        child: Text('Try-On',
+                            style: TextStyle(
+                                color: empty ? Colors.white38 : Colors.white,
+                                fontFamily: 'Gelasio',
+                                fontSize: 13)),
+                      );
+                    },
+                  ),
                   _navItem(context, 'Profile', '/profile'),
 
                   const Spacer(),

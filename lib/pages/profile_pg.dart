@@ -120,7 +120,7 @@ class _ProfilePageState extends State<ProfilePage> {
             ? 'female'
             : 'unisex';
 
-    final shapeName = bodyShape.toLowerCase().replaceAll(' ', '_');
+    final shapeName = bodyShape.toLowerCase().replaceAll(' ', '');
 
     return 'assets/images/${genderPrefix}_$shapeName.png';
   }

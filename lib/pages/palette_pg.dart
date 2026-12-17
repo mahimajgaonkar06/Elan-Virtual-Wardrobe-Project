@@ -24,7 +24,7 @@ class PalettePage extends StatelessWidget {
 
     final shapeName = bodyShape
         .toLowerCase()
-        .replaceAll(' ', '_');
+        .replaceAll(' ', '');
 
     return 'assets/images/${genderPrefix}_$shapeName.png';
   }

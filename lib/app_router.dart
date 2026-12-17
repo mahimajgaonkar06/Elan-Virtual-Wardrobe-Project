@@ -10,6 +10,13 @@ import 'pages/profile_pg.dart';
 import 'pages/home_pg.dart';
 import 'pages/palette_pg.dart';
 
+// Pages for adding clothes and viewing the wardrobe.
+import 'package:elan/pages/add_item_page.dart';
+import 'package:elan/pages/wardrobe_page.dart';
+
+// tryon
+import 'package:elan/pages/tryon_pg.dart';
+
 // Temporary page until actual pages are created
 class FuturePage extends StatelessWidget {
   final String title;
@@ -74,13 +81,10 @@ final router = GoRouter(
       path: '/about',
       builder: (context, state) => const FuturePage(title: 'About Us'),
     ),
-    GoRoute(
-      path: '/wardrobe',
-      builder: (context, state) => const FuturePage(title: 'Wardrobe'),
-    ),
+    
     GoRoute(
       path: '/try-on',
-      builder: (context, state) => const FuturePage(title: 'Try-On'),
+      builder: (context, state) => const TryOnEntryPage(),
     ),
     GoRoute(
       path: '/planner',
@@ -93,6 +97,24 @@ final router = GoRouter(
     GoRoute(
       path: '/settings',
       builder: (context, state) => const FuturePage(title: 'Settings'),
+    ),
+
+    // Wardrobe entry checks whether saved items exist.
+    GoRoute(
+      path: '/wardrobe',
+      builder: (context, state) => const WardrobeEntryPage(),
+    ),
+
+    // Displays all saved clothing items.
+    GoRoute(
+      path: '/wardrobe-view',
+      builder: (context, state) => const WardrobePage(),
+    ),
+
+    // Opens the Add Item form.
+    GoRoute(
+      path: '/add-item',
+      builder: (context, state) => const AddItemPage(),
     ),
   ],
 );

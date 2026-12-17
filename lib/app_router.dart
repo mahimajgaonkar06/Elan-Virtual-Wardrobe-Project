@@ -57,8 +57,17 @@ final router = GoRouter(
     ),
     GoRoute(
       path: '/palette',
-      builder: (context, state) => const PalettePage(),
-    ),
+      builder: (context, state)
+       {
+        final data = state.extra as Map<String, dynamic>;
+
+        return PalettePage(
+          gender: data['gender'] as String,
+          bodyShape: data['bodyShape'] as String,
+          palette: List<Color>.from(data['palette'] as List),
+          );
+        },
+      ),
 
     // Temporary pages
     GoRoute(

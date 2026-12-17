@@ -4,48 +4,146 @@ import 'package:go_router/go_router.dart';
 import 'package:elan/theme/app_colors.dart';
 
 class PalettePage extends StatelessWidget {
-  const PalettePage({super.key});
+  final String gender;
+  final String bodyShape;
+  final List<Color> palette;
 
-  // CHANGE: Edit your palette colours here.
-  final List<Color> palette = const [
-    Color(0xFF702B35),
-    Color(0xFF9C5155),
-    Color(0xFFC98276),
-    Color(0xFFE3B49D),
-    Color(0xFFEBD8C5),
-    Color(0xFF6D806C),
-    Color(0xFF354C45),
-    Color(0xFF343A56),
-  ];
+  const PalettePage({
+    super.key,
+    required this.gender,
+    required this.bodyShape,
+    required this.palette,
+  });
 
-  // CHANGE: Edit colour names here.
-  final List<String> colorNames = const [
-    'Wine',
-    'Rose',
-    'Terracotta',
-    'Peach',
-    'Beige',
-    'Sage',
-    'Forest',
-    'Navy',
-  ];
+  String get bodyShapeImage {
+    final genderPrefix = gender == 'Male'
+        ? 'male'
+        : gender == 'Female'
+            ? 'female'
+            : 'unisex';
+
+    final shapeName = bodyShape
+        .toLowerCase()
+        .replaceAll(' ', '_');
+
+    return 'assets/images/${genderPrefix}_$shapeName.png';
+  }
+
+  String get bodyShapeDescription {
+    switch (bodyShape) {
+      case 'Hourglass':
+        return 'Your upper and lower proportions are balanced with a defined waistline.';
+
+      case 'Pear':
+        return 'Your hip measurements are wider in proportion to your upper body.';
+
+      case 'Rectangle':
+        return 'Your shoulders, waist and hips have relatively similar proportions.';
+
+      case 'Inverted Triangle':
+        return 'Your upper body measurements are wider in proportion to your hips.';
+
+      
+      default:
+        return '';
+    }
+  }
+
+  List<Map<String, dynamic>> get recommendations {
+    switch (bodyShape) {
+      case 'Hourglass':
+        return [
+          {
+            'title': 'Wrap Dresses',
+            'description': 'Highlight your natural waistline.',
+            'icon': Icons.checkroom,
+          },
+          {
+            'title': 'High-Waisted Outfits',
+            'description': 'Complement your balanced proportions.',
+            'icon': Icons.style,
+          },
+          {
+            'title': 'Fitted Silhouettes',
+            'description': 'Follow your natural body shape.',
+            'icon': Icons.favorite,
+          },
+        ];
+
+      case 'Pear':
+        return [
+          {
+            'title': 'Structured Tops',
+            'description': 'Add visual balance to your upper body.',
+            'icon': Icons.checkroom,
+          },
+          {
+            'title': 'A-Line Outfits',
+            'description': 'Complement your hip proportions.',
+            'icon': Icons.style,
+          },
+          {
+            'title': 'Wide Necklines',
+            'description': 'Create a balanced silhouette.',
+            'icon': Icons.favorite,
+          },
+        ];
+
+      case 'Rectangle':
+        return [
+          {
+            'title': 'Layered Outfits',
+            'description': 'Add dimension to your silhouette.',
+            'icon': Icons.checkroom,
+          },
+          {
+            'title': 'Belted Styles',
+            'description': 'Create more waist definition.',
+            'icon': Icons.style,
+          },
+          {
+            'title': 'Structured Pieces',
+            'description': 'Add shape to your outfits.',
+            'icon': Icons.favorite,
+          },
+        ];
+
+      case 'Inverted Triangle':
+        return [
+          {
+            'title': 'V-Neck Tops',
+            'description': 'Create a visually balanced upper silhouette.',
+            'icon': Icons.checkroom,
+          },
+          {
+            'title': 'Wide-Leg Bottoms',
+            'description': 'Add balance to your lower silhouette.',
+            'icon': Icons.style,
+          },
+          {
+            'title': 'A-Line Styles',
+            'description': 'Complement your proportions.',
+            'icon': Icons.favorite,
+          },
+        ];
+
+
+      default:
+        return [];
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Appcolors.beige,
-
       body: Row(
         children: [
-
-          // LEFT SIDEBAR
           Container(
-            width: 155, // CHANGE: Sidebar width
+            width: 165,
             color: Appcolors.maroon,
-
             child: Column(
               children: [
-
                 const SizedBox(height: 8),
 
                 const Text(
@@ -57,7 +155,7 @@ class PalettePage extends StatelessWidget {
                   ),
                 ),
 
-                const SizedBox(height: 20),
+                const SizedBox(height: 25),
 
                 _sideButton(context, 'Home', Icons.home, '/home'),
                 _sideButton(context, 'Wardrobe', Icons.checkroom, '/wardrobe'),
@@ -71,113 +169,50 @@ class PalettePage extends StatelessWidget {
 
                 _sideButton(context, 'Log-Out', Icons.logout, '/login'),
 
-                const SizedBox(height: 15),
+                const SizedBox(height: 20),
               ],
             ),
           ),
 
-          // MAIN CONTENT
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(25),
-
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-
-                  const Text(
-                    'Your Personal Colour Palette',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'Gelasio',
-                      fontSize: 25,
-                      color: Appcolors.maroon,
-                    ),
-                  ),
-
-                  const SizedBox(height: 8),
-
-                  const Text(
-                    'Discover the colours that complement your look.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13),
-                  ),
-
-                  const SizedBox(height: 25),
-
-                  // COLOUR PALETTE CARD
+                  // COLOUR PALETTE
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(20),
-
                     decoration: BoxDecoration(
                       color: Appcolors.buttonBeige,
                       borderRadius: BorderRadius.circular(18),
                     ),
-
-                    child: Column(
-                      children: [
-
-                        const Text(
-                          'YOUR BEST COLOURS',
-                          style: TextStyle(
-                            fontFamily: 'Gelasio',
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: Appcolors.maroon,
-                          ),
-                        ),
-
-                        const SizedBox(height: 22),
-
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 20,
-                          runSpacing: 22,
-
-                          children: List.generate(
-                            palette.length,
-                            (index) {
-                              return Column(
-                                children: [
-
-                                  CircleAvatar(
-                                    radius: 27, // CHANGE: Circle size
-                                    backgroundColor: palette[index],
-                                  ),
-
-                                  const SizedBox(height: 7),
-
-                                  Text(
-                                    colorNames[index],
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                        ),
-                      ],
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 20,
+                      runSpacing: 22,
+                      children: palette.map((color) {
+                        return CircleAvatar(
+                          radius: 27,
+                          backgroundColor: color,
+                        );
+                      }).toList(),
                     ),
                   ),
 
                   const SizedBox(height: 25),
 
-                  // BODY SHAPE SECTION
+                  // BODY SHAPE
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(20),
-
                     decoration: BoxDecoration(
                       color: Appcolors.buttonBeige,
                       borderRadius: BorderRadius.circular(18),
                     ),
-
                     child: Column(
                       children: [
-
                         const Text(
                           'YOUR BODY SHAPE',
                           style: TextStyle(
@@ -189,17 +224,17 @@ class PalettePage extends StatelessWidget {
 
                         const SizedBox(height: 15),
 
-                        // CHANGE: Replace with your actual body shape image.
                         Image.asset(
-                          'assets/images/body_shapes/Hourglass.png',
-                          height: 210,
+                          bodyShapeImage,
+                          height: 220,
                           fit: BoxFit.contain,
-
                           errorBuilder: (context, error, stackTrace) {
                             return const SizedBox(
                               height: 180,
                               child: Center(
-                                child: Text('Add body shape image'),
+                                child: Text(
+                                  'Body shape image not found.',
+                                ),
                               ),
                             );
                           },
@@ -207,10 +242,9 @@ class PalettePage extends StatelessWidget {
 
                         const SizedBox(height: 10),
 
-                        // CHANGE: Connect actual body shape from backend.
-                        const Text(
-                          'HOURGLASS',
-                          style: TextStyle(
+                        Text(
+                          bodyShape.toUpperCase(),
+                          style: const TextStyle(
                             fontSize: 23,
                             fontWeight: FontWeight.bold,
                             color: Appcolors.maroon,
@@ -219,11 +253,10 @@ class PalettePage extends StatelessWidget {
 
                         const SizedBox(height: 12),
 
-                        const Text(
-                          'Your proportions are balanced with a '
-                          'defined waistline.',
+                        Text(
+                          bodyShapeDescription,
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 13),
+                          style: const TextStyle(fontSize: 13),
                         ),
                       ],
                     ),
@@ -231,7 +264,6 @@ class PalettePage extends StatelessWidget {
 
                   const SizedBox(height: 25),
 
-                  // STYLING RECOMMENDATIONS
                   const Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
@@ -246,27 +278,16 @@ class PalettePage extends StatelessWidget {
 
                   const SizedBox(height: 12),
 
-                  _recommendation(
-                    'Wrap Dresses',
-                    'Highlight your natural waistline.',
-                    Icons.checkroom,
-                  ),
-
-                  _recommendation(
-                    'High-Waisted Outfits',
-                    'Create a balanced silhouette.',
-                    Icons.style,
-                  ),
-
-                  _recommendation(
-                    'Balanced Silhouettes',
-                    'Choose outfits that complement your proportions.',
-                    Icons.favorite,
-                  ),
+                  ...recommendations.map((item) {
+                    return _recommendation(
+                      item['title'],
+                      item['description'],
+                      item['icon'],
+                    );
+                  }),
 
                   const SizedBox(height: 25),
 
-                  // WARDROBE BUTTON
                   ElevatedButton(
                     onPressed: () => context.go('/wardrobe'),
                     style: ElevatedButton.styleFrom(
@@ -290,7 +311,6 @@ class PalettePage extends StatelessWidget {
     );
   }
 
-  // SIDEBAR BUTTON
   Widget _sideButton(
     BuildContext context,
     String title,
@@ -305,7 +325,6 @@ class PalettePage extends StatelessWidget {
       child: SizedBox(
         width: double.infinity,
         height: 34,
-
         child: TextButton.icon(
           onPressed: () => context.go(route),
           icon: Icon(
@@ -330,7 +349,6 @@ class PalettePage extends StatelessWidget {
     );
   }
 
-  // RECOMMENDATION CARD
   Widget _recommendation(
     String title,
     String description,
@@ -339,15 +357,12 @@ class PalettePage extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(13),
-
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(12),
       ),
-
       child: Row(
         children: [
-
           Icon(
             icon,
             color: Appcolors.maroon,
@@ -360,7 +375,6 @@ class PalettePage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-
                 Text(
                   title,
                   style: const TextStyle(

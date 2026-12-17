@@ -15,5 +15,6 @@ class Appcolors
   static const signup = Color(0xFF8EECFF); 
   static const signupcard = Color.fromARGB(101, 2, 23, 1);
   static const button1 = Color(0xFF574548); 
+  static const button2=Color(0xFF8F7A7D);
   static const abtUs=Color(0xFF291E24);
 }

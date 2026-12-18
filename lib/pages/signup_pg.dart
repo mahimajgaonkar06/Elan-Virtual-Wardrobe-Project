@@ -1,10 +1,9 @@
-
 import 'package:elan/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:elan/supabase_client.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-// StatefulWidget is used because users enter information
-// and we need to manage password visibility.
 class SignupPage extends StatefulWidget {
   const SignupPage({super.key});
 
@@ -13,21 +12,18 @@ class SignupPage extends StatefulWidget {
 }
 
 class _SignupPageState extends State<SignupPage> {
-
-  // Controllers store the text entered by the user.
   final TextEditingController nameController = TextEditingController();
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
   final TextEditingController confirmPasswordController =
       TextEditingController();
 
-  // These variables control whether passwords are visible or hidden.
   bool hidePassword = true;
   bool hideConfirmPassword = true;
+  bool isLoading = false;
 
   @override
   void dispose() {
-    // Dispose controllers when the page is removed from memory.
     nameController.dispose();
     emailController.dispose();
     passwordController.dispose();
@@ -44,7 +40,6 @@ class _SignupPageState extends State<SignupPage> {
         ),
         children: [
           TextSpan(text: text),
-
           const TextSpan(
             text: ' *',
             style: TextStyle(
@@ -57,32 +52,105 @@ class _SignupPageState extends State<SignupPage> {
     );
   }
 
+  Future<void> _signup() async {
+    final name = nameController.text.trim();
+    final email = emailController.text.trim();
+    final password = passwordController.text;
+    final confirmPassword = confirmPasswordController.text;
+
+    if (name.isEmpty ||
+        email.isEmpty ||
+        password.isEmpty ||
+        confirmPassword.isEmpty) {
+      _showMessage(context, 'Please fill all the fields');
+      return;
+    }
+
+    if (!email.contains('@') || !email.contains('.')) {
+      _showMessage(context, 'Please enter a valid email address');
+      return;
+    }
+
+    if (password.length < 6) {
+      _showMessage(context, 'Password must contain at least 6 characters');
+      return;
+    }
+
+    if (password != confirmPassword) {
+      _showMessage(context, 'Passwords do not match');
+      return;
+    }
+
+    setState(() {
+      isLoading = true;
+    });
+
+    try {
+      final response = await supabase.auth.signUp(
+        email: email,
+        password: password,
+        data: {
+          'full_name': name,
+        },
+      );
+
+      if (!mounted) return;
+
+      if (response.user != null) {
+        if (response.session != null) {
+          _showMessage(context, 'Account created successfully!');
+
+          context.go('/home');
+        } else {
+          _showMessage(
+            context,
+            'Account created! Please verify your email before logging in.',
+          );
+
+          context.go('/login');
+        }
+      }
+    } on AuthException catch (error) {
+      if (!mounted) return;
+
+      _showMessage(context, error.message);
+    } catch (error) {
+      if (!mounted) return;
+
+      _showMessage(
+        context,
+        'Something went wrong. Please try again.',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // Stack places the background image behind the signup form.
       body: Stack(
         fit: StackFit.expand,
         children: [
-
-          // Background fashion image.
           Image.asset(
             'assets/images/signup_bg.png',
             fit: BoxFit.cover,
-
-            // Displays a fallback background if the image is unavailable.
             errorBuilder: (context, error, stackTrace) {
-              return Container(color: const Color.fromARGB(255, 71, 71, 71));
+              return Container(
+                color: const Color.fromARGB(255, 71, 71, 71),
+              );
             },
           ),
 
-          // Dark overlay improves readability of the signup form.
           Container(
-            color: const Color.fromARGB(255, 39, 2, 2).withValues(alpha: 0.35),
+            color: const Color.fromARGB(255, 39, 2, 2)
+                .withValues(alpha: 0.35),
           ),
 
-          // Center positions the signup card in the middle.
-          // SingleChildScrollView prevents overflow on smaller screens.
           Center(
             child: SingleChildScrollView(
               child: Container(
@@ -91,22 +159,17 @@ class _SignupPageState extends State<SignupPage> {
                   horizontal: 40,
                   vertical: 30,
                 ),
-
-                // BoxDecoration controls the card's appearance.
                 decoration: BoxDecoration(
-                  color:const Color.fromARGB(100, 1, 16, 40),
+                  color: const Color.fromARGB(100, 1, 16, 40),
                   borderRadius: BorderRadius.circular(15),
                 ),
-
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-
-                    // Page heading.
                     const Text(
                       'Create Account',
                       style: TextStyle(
-                        color:Appcolors.fieldFill,
+                        color: Appcolors.fieldFill,
                         fontSize: 40,
                         fontFamily: 'Gelasio',
                       ),
@@ -114,7 +177,6 @@ class _SignupPageState extends State<SignupPage> {
 
                     const SizedBox(height: 25),
 
-                    // NAME FIELD
                     TextField(
                       controller: nameController,
                       decoration: _inputDecoration('Full Name'),
@@ -122,7 +184,6 @@ class _SignupPageState extends State<SignupPage> {
 
                     const SizedBox(height: 15),
 
-                    // EMAIL FIELD
                     TextField(
                       controller: emailController,
                       keyboardType: TextInputType.emailAddress,
@@ -131,13 +192,11 @@ class _SignupPageState extends State<SignupPage> {
 
                     const SizedBox(height: 15),
 
-                    // PASSWORD FIELD
                     TextField(
                       controller: passwordController,
                       obscureText: hidePassword,
                       decoration: _inputDecoration('Password').copyWith(
                         suffixIcon: IconButton(
-                          // Changes the eye icon when password visibility changes.
                           icon: Icon(
                             hidePassword
                                 ? Icons.visibility_off
@@ -154,7 +213,6 @@ class _SignupPageState extends State<SignupPage> {
 
                     const SizedBox(height: 15),
 
-                    // CONFIRM PASSWORD FIELD
                     TextField(
                       controller: confirmPasswordController,
                       obscureText: hideConfirmPassword,
@@ -177,56 +235,29 @@ class _SignupPageState extends State<SignupPage> {
 
                     const SizedBox(height: 25),
 
-                    // CREATE ACCOUNT BUTTON
                     SizedBox(
                       width: double.infinity,
-
                       child: ElevatedButton(
-                        onPressed: () {
-
-                          // Check whether all fields are filled.
-                          if (nameController.text.isEmpty ||
-                              emailController.text.isEmpty ||
-                              passwordController.text.isEmpty ||
-                              confirmPasswordController.text.isEmpty) {
-                            _showMessage(
-                              context,
-                              'Please fill all the fields',
-                            );
-                          }
-
-                          // Check whether both passwords match.
-                          else if (passwordController.text !=
-                              confirmPasswordController.text) {
-                            _showMessage(
-                              context,
-                              'Passwords do not match',
-                            );
-                          }
-
-                          // Actual account creation will be connected
-                          // to the backend later.
-                          else {
-                            _showMessage(
-                              context,
-                              'Account creation coming soon!',
-                            );
-                          }
-                        },
-
+                        onPressed: isLoading ? null : _signup,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFFEAD9C8),
                           foregroundColor: Colors.black,
                           padding: const EdgeInsets.symmetric(vertical: 15),
                         ),
-
-                        child: const Text('Sign Up'),
+                        child: isLoading
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Text('Sign Up'),
                       ),
                     ),
 
                     const SizedBox(height: 15),
 
-                    // Navigate to login page if the user already has an account.
                     TextButton(
                       onPressed: () {
                         context.go('/login');
@@ -250,9 +281,6 @@ class _SignupPageState extends State<SignupPage> {
     );
   }
 
-  // Reusable function for creating consistently styled text fields.
-  // Instead of writing the same decoration four times,
-  // we call this function with a different hint for each field.
   InputDecoration _inputDecoration(String hint) {
     return InputDecoration(
       hint: _requiredHint(hint),
@@ -268,7 +296,6 @@ class _SignupPageState extends State<SignupPage> {
     );
   }
 
-  // Reusable function to display validation messages.
   void _showMessage(BuildContext context, String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),

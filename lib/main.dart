@@ -1,23 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app_router.dart';
 
-void main()
-{
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Supabase.initialize(
+    url:'https://ujxrxrawherdzfithvff.supabase.co',
+    publishableKey:'sb_publishable_dbOf1szcohY2z9Y1qD86VA_PoR5JM_a',
+  );
+
   runApp(const ElanApp());
-}  //this runs the main elan site
+}
 
-class ElanApp extends StatelessWidget
-// creating a elanApp named widget because in flutter everything is widget
-
-{
+class ElanApp extends StatelessWidget {
   const ElanApp({super.key});
-  // key is the id of the widget
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      debugShowCheckedModeBanner: false, //removes the red debug panel
-      title: 'Elan',//browser tab's name
+      debugShowCheckedModeBanner: false,
+      title: 'Elan',
       routerConfig: router,
     );
   }

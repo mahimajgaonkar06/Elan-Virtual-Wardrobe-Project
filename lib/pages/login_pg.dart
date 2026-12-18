@@ -1,10 +1,9 @@
-
 import 'package:elan/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:elan/supabase_client.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-// StatefulWidget is used because the password visibility
-// and text field values can change while the page is running.
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
 
@@ -13,24 +12,20 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-
-  // Controllers allow us to read what the user types.
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
 
-  // This variable controls whether the password is visible.
   bool hidePassword = true;
+  bool isLoading = false;
 
   @override
   void dispose() {
-    // Dispose controllers when the page is removed.
-    // This prevents unnecessary memory usage.
     emailController.dispose();
     passwordController.dispose();
     super.dispose();
   }
 
-   Widget _requiredHint(String text) {
+  Widget _requiredHint(String text) {
     return RichText(
       text: TextSpan(
         style: const TextStyle(
@@ -51,54 +46,98 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
+  Future<void> _login() async {
+    final email = emailController.text.trim();
+    final password = passwordController.text;
+
+    if (email.isEmpty || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter email and password'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      isLoading = true;
+    });
+
+    try {
+      final response = await supabase.auth.signInWithPassword(
+        email: email,
+        password: password,
+      );
+
+      if (!mounted) return;
+
+      if (response.session != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Login successful!'),
+          ),
+        );
+
+        context.go('/home');
+      }
+    } on AuthException catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.message),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Something went wrong. Please try again.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // Stack allows us to place the background image
-      // behind the login form.
       body: Stack(
         fit: StackFit.expand,
         children: [
-
-          // BACKGROUND IMAGE
           Image.asset(
             'assets/images/login_bg.png',
             fit: BoxFit.cover,
-
-            // If the image is missing, show a grey background
-            // instead of crashing the page.
             errorBuilder: (context, error, stackTrace) {
-              return Container(color:Appcolors.landingGrey);
+              return Container(color: Appcolors.landingGrey);
             },
           ),
 
-          // Dark transparent layer makes the form easier to read.
           Container(
-            color:Appcolors.cardDark,
+            color: Appcolors.cardDark,
           ),
 
-          // Center places the login card in the middle of the screen.
           Center(
             child: SingleChildScrollView(
-              // Prevents overflow when the screen is small.
               child: Container(
                 width: 420,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 45,
                   vertical: 35,
                 ),
-
                 decoration: BoxDecoration(
-                  // Transparent dark brown card.
                   color: const Color(0xAA250F0A),
                   borderRadius: BorderRadius.circular(15),
                 ),
-
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-
-                    // LOGIN HEADING
                     const Text(
                       'Welcome Back',
                       style: TextStyle(
@@ -110,7 +149,6 @@ class _LoginPageState extends State<LoginPage> {
 
                     const SizedBox(height: 30),
 
-                    // EMAIL FIELD
                     TextField(
                       controller: emailController,
                       keyboardType: TextInputType.emailAddress,
@@ -130,19 +168,13 @@ class _LoginPageState extends State<LoginPage> {
 
                     const SizedBox(height: 18),
 
-                    // PASSWORD FIELD
                     TextField(
                       controller: passwordController,
-
-                      // true means password characters are hidden.
                       obscureText: hidePassword,
-
                       decoration: InputDecoration(
                         hint: _requiredHint('Password'),
                         filled: true,
                         fillColor: Appcolors.fieldFill,
-
-                        // The eye icon toggles password visibility.
                         suffixIcon: IconButton(
                           icon: Icon(
                             hidePassword
@@ -155,7 +187,6 @@ class _LoginPageState extends State<LoginPage> {
                             });
                           },
                         ),
-
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(4),
                         ),
@@ -164,12 +195,11 @@ class _LoginPageState extends State<LoginPage> {
 
                     const SizedBox(height: 8),
 
-                    // FORGOT PASSWORD
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton(
                         onPressed: () {
-                          // Password recovery will be implemented later.
+                          // Forgot password functionality will be added later.
                         },
                         child: const Text(
                           'Forgot password?',
@@ -183,39 +213,29 @@ class _LoginPageState extends State<LoginPage> {
 
                     const SizedBox(height: 15),
 
-                    // LOGIN BUTTON
                     ElevatedButton(
-                      onPressed: () {
-                        
-                        // For now, check whether the fields are filled.
-                        if (emailController.text.isEmpty ||
-                            passwordController.text.isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Please enter email and password'),
-                            ),
-                          );
-                        } else {
-                          // Navigate to Homepage after clicking Log-in.
-                                  context.go('/home');
-                        }
-                      },
-
+                      onPressed: isLoading ? null : _login,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor:Appcolors.buttonBeige,
+                        backgroundColor: Appcolors.buttonBeige,
                         foregroundColor: Colors.black,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 35,
                           vertical: 12,
                         ),
                       ),
-
-                      child: const Text('Log-in'),
+                      child: isLoading
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Text('Log-in'),
                     ),
 
                     const SizedBox(height: 10),
 
-                    // SIGN UP NAVIGATION
                     TextButton(
                       onPressed: () {
                         context.go('/signup');
@@ -232,18 +252,15 @@ class _LoginPageState extends State<LoginPage> {
 
                     const SizedBox(height: 20),
 
-                    // SOCIAL LOGIN ICONS
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-
-                        // Google icon placeholder.
-                        CircleAvatar(
+                        const CircleAvatar(
                           backgroundColor: Colors.white,
                           child: Text(
                             'G',
                             style: TextStyle(
-                              color: const Color.fromARGB(255, 0, 156, 47),
+                              color: Color.fromARGB(255, 0, 156, 47),
                               fontWeight: FontWeight.bold,
                               fontSize: 22,
                             ),
@@ -252,7 +269,6 @@ class _LoginPageState extends State<LoginPage> {
 
                         const SizedBox(width: 40),
 
-                        // Apple icon.
                         const CircleAvatar(
                           backgroundColor: Colors.white,
                           child: Icon(

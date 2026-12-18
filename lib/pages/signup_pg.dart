@@ -1,7 +1,6 @@
 import 'package:elan/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:elan/supabase_client.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SignupPage extends StatefulWidget {
@@ -52,32 +51,32 @@ class _SignupPageState extends State<SignupPage> {
     );
   }
 
-  Future<void> _signup() async {
+  // SUPABASE SIGNUP FUNCTION
+  Future<void> _signUp() async {
     final name = nameController.text.trim();
     final email = emailController.text.trim();
     final password = passwordController.text;
-    final confirmPassword = confirmPasswordController.text;
 
     if (name.isEmpty ||
         email.isEmpty ||
         password.isEmpty ||
-        confirmPassword.isEmpty) {
-      _showMessage(context, 'Please fill all the fields');
+        confirmPasswordController.text.isEmpty) {
+      _showMessage('Please fill all the fields');
       return;
     }
 
-    if (!email.contains('@') || !email.contains('.')) {
-      _showMessage(context, 'Please enter a valid email address');
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      _showMessage('Please enter a valid email address');
       return;
     }
 
-    if (password.length < 6) {
-      _showMessage(context, 'Password must contain at least 6 characters');
+    if (password != confirmPasswordController.text) {
+      _showMessage('Passwords do not match');
       return;
     }
 
-    if (password != confirmPassword) {
-      _showMessage(context, 'Passwords do not match');
+    if (password.length < 8) {
+      _showMessage('Password must contain at least 8 characters');
       return;
     }
 
@@ -86,7 +85,8 @@ class _SignupPageState extends State<SignupPage> {
     });
 
     try {
-      final response = await supabase.auth.signUp(
+      final response =
+          await Supabase.instance.client.auth.signUp(
         email: email,
         password: password,
         data: {
@@ -96,31 +96,21 @@ class _SignupPageState extends State<SignupPage> {
 
       if (!mounted) return;
 
-      if (response.user != null) {
-        if (response.session != null) {
-          _showMessage(context, 'Account created successfully!');
+      if (response.session != null) {
+        _showMessage('Account created successfully!');
 
-          context.go('/home');
-        } else {
-          _showMessage(
-            context,
-            'Account created! Please verify your email before logging in.',
-          );
-
-          context.go('/login');
-        }
+        context.go('/home');
+      } else {
+        _showMessage(
+          'Account created! Please verify your email to continue.',
+        );
       }
     } on AuthException catch (error) {
       if (!mounted) return;
-
-      _showMessage(context, error.message);
+      _showMessage(error.message);
     } catch (error) {
       if (!mounted) return;
-
-      _showMessage(
-        context,
-        'Something went wrong. Please try again.',
-      );
+      _showMessage('Something went wrong. Please try again.');
     } finally {
       if (mounted) {
         setState(() {
@@ -177,6 +167,7 @@ class _SignupPageState extends State<SignupPage> {
 
                     const SizedBox(height: 25),
 
+                    // NAME FIELD
                     TextField(
                       controller: nameController,
                       decoration: _inputDecoration('Full Name'),
@@ -184,6 +175,7 @@ class _SignupPageState extends State<SignupPage> {
 
                     const SizedBox(height: 15),
 
+                    // EMAIL FIELD
                     TextField(
                       controller: emailController,
                       keyboardType: TextInputType.emailAddress,
@@ -192,6 +184,7 @@ class _SignupPageState extends State<SignupPage> {
 
                     const SizedBox(height: 15),
 
+                    // PASSWORD FIELD
                     TextField(
                       controller: passwordController,
                       obscureText: hidePassword,
@@ -213,6 +206,7 @@ class _SignupPageState extends State<SignupPage> {
 
                     const SizedBox(height: 15),
 
+                    // CONFIRM PASSWORD FIELD
                     TextField(
                       controller: confirmPasswordController,
                       obscureText: hideConfirmPassword,
@@ -226,7 +220,8 @@ class _SignupPageState extends State<SignupPage> {
                           ),
                           onPressed: () {
                             setState(() {
-                              hideConfirmPassword = !hideConfirmPassword;
+                              hideConfirmPassword =
+                                  !hideConfirmPassword;
                             });
                           },
                         ),
@@ -235,10 +230,11 @@ class _SignupPageState extends State<SignupPage> {
 
                     const SizedBox(height: 25),
 
+                    // SIGNUP BUTTON
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
-                        onPressed: isLoading ? null : _signup,
+                        onPressed: isLoading ? null : _signUp,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFFEAD9C8),
                           foregroundColor: Colors.black,
@@ -246,9 +242,10 @@ class _SignupPageState extends State<SignupPage> {
                         ),
                         child: isLoading
                             ? const SizedBox(
-                                height: 20,
-                                width: 20,
+                                height: 22,
+                                width: 22,
                                 child: CircularProgressIndicator(
+                                  color: Colors.black,
                                   strokeWidth: 2,
                                 ),
                               )
@@ -258,6 +255,7 @@ class _SignupPageState extends State<SignupPage> {
 
                     const SizedBox(height: 15),
 
+                    // LOGIN NAVIGATION
                     TextButton(
                       onPressed: () {
                         context.go('/login');
@@ -281,6 +279,7 @@ class _SignupPageState extends State<SignupPage> {
     );
   }
 
+  // INPUT DECORATION
   InputDecoration _inputDecoration(String hint) {
     return InputDecoration(
       hint: _requiredHint(hint),
@@ -296,7 +295,8 @@ class _SignupPageState extends State<SignupPage> {
     );
   }
 
-  void _showMessage(BuildContext context, String message) {
+  // SNACKBAR MESSAGE
+  void _showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );

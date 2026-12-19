@@ -17,7 +17,15 @@ class ElanSidebar extends StatelessWidget {
     [Icons.person_outline, 'Profile'],
     [Icons.settings_outlined, 'Settings'],
   ];
-
+  static const routes = [
+    '/home',
+    '/wardrobe',
+    '/try-on',
+    '/planner',
+    '/saved-looks',
+    '/profile',
+    '/settings',
+  ];
   Future<void> _logout(BuildContext context) async {
     try {
       await Supabase.instance.client.auth.signOut();
@@ -63,19 +71,22 @@ class ElanSidebar extends StatelessWidget {
             'Élan',
             style: TextStyle(
               color: Colors.white,
-              fontSize: 30,
+              fontSize: 40,
+              fontFamily: 'Island Moments',
               fontStyle: FontStyle.italic,
             ),
           ),
 
-          const SizedBox(height: 30),
+          const SizedBox(height: 20),
 
           for (int i = 0; i < items.length; i++)
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
               child: InkWell(
                 onTap: () {
-                  // Navigation will be connected separately.
+                  if (i != selectedIndex) {
+                    context.go(routes[i]);
+                  }
                 },
                 child: Container(
                   padding: const EdgeInsets.symmetric(

@@ -1,133 +1,148 @@
 import 'package:flutter/material.dart';
 import 'package:elan/theme/app_colors.dart';
-import 'package:elan/pages/sidebar_pg.dart';
-import 'package:elan/pages/loading_flow_pg.dart';
+import 'package:elan/widgets/wardrobe_sidebar.dart';
+
+// ====== Outfit images: assets/outfits/out01.png, out02.png ... ======
+// Kitni images hain woh yahan likh de (out01 se out?? tak)
+const int outfitImageCount = 7;
+// ====================================================================
+
+// Chips / cards ke colours (agar Appcolors mai hain to unse replace kar sakti hai)
+const Color _chipColor = Color(0xFF6B4A4F);
+const Color _cardColor = Color(0xFFD9C6BA);
+
+const List<String> _months = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+// Ek din ka data
+class PlanDay {
+  final DateTime date;
+  final String event; // user ne us din ka jo schedule likha
+  final String outfitImage;
+  final bool isSaved;
+
+  PlanDay({
+    required this.date,
+    required this.event,
+    required this.outfitImage,
+    this.isSaved = false,
+  });
+
+  String get dayLabel => date.day.toString().padLeft(2, '0'); // "06"
+  String get fullLabel => '$dayLabel-${_months[date.month - 1]}'; // "06-December"
+
+  PlanDay copyWith({String? outfitImage, bool? isSaved}) => PlanDay(
+        date: date,
+        event: event,
+        outfitImage: outfitImage ?? this.outfitImage,
+        isSaved: isSaved ?? this.isSaved,
+      );
+}
+
+String _imagePath(int index) {
+  // index 0 -> out01.png, 1 -> out02.png ...
+  final n = (index % outfitImageCount) + 1;
+  return 'assets/outfits/out${n.toString().padLeft(2, '0')}.png';
+}
 
 class PlannerPg extends StatefulWidget {
-  const PlannerPg({super.key});
+  // User ne jo dates aur events select kiye the (LoadingFlowPg se aata hai)
+  final Map<DateTime, String> schedule;
+  const PlannerPg({super.key, required this.schedule});
 
   @override
   State<PlannerPg> createState() => _PlannerPgState();
 }
 
 class _PlannerPgState extends State<PlannerPg> {
-  DateTime startDate = DateTime.now(); // default: aaj se shuru
-
-  // 7 din = 7 controllers. Alag list me rakhe taaki date badalne pe text na jaaye
-  final List<TextEditingController> controllers =
-      List.generate(7, (_) => TextEditingController());
-
-  static const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-  ];
+  int selected = 0;
+  late List<PlanDay> week;
 
   @override
-  void dispose() {
-    for (final c in controllers) {
-      c.dispose();
-    }
-    super.dispose();
+  void initState() {
+    super.initState();
+    // Dates ko sort karo aur har din ke liye ek outfit lagao.
+    // Backend judne pe yahan API se aaye outfits lagana.
+    final dates = widget.schedule.keys.toList()..sort();
+    week = List.generate(dates.length, (i) {
+      return PlanDay(
+        date: dates[i],
+        event: widget.schedule[dates[i]] ?? '',
+        outfitImage: _imagePath(i),
+      );
+    });
   }
 
-  Future<void> pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: startDate,
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
-    );
-    if (picked != null) {
-      setState(() => startDate = picked); // yahi se rows dobara ban jaati hain
-    }
+  void shuffleOutfit() {
+    // Abhi: random-jaisa next image. Backend aane pe naya outfit API se.
+    setState(() {
+      final d = week[selected];
+      final currentNo = int.tryParse(
+              d.outfitImage.split('out').last.replaceAll('.png', '')) ??
+          1;
+      week[selected] = d.copyWith(outfitImage: _imagePath(currentNo + 2));
+    });
   }
 
-  // i-th din ki date (DateTime(y, m, d + i) month/year rollover khud handle karta hai)
-  DateTime dateAt(int i) =>
-      DateTime(startDate.year, startDate.month, startDate.day + i);
-
-  void saveAndGenerate() {
-    // {date: event} map banao, backend ko bhejne ke kaam aayega
-    final Map<DateTime, String> schedule = {
-      for (int i = 0; i < 7; i++) dateAt(i): controllers[i].text.trim(),
-    };
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => LoadingFlowPg(schedule: schedule)),
-    );
+  void toggleSave() {
+    setState(() {
+      week[selected] = week[selected].copyWith(isSaved: !week[selected].isSaved);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    // Agar schedule khaali hai
+    if (week.isEmpty) {
+      return Scaffold(
+        backgroundColor: Appcolors.beige,
+        body: Row(
+          children: const [
+            WardrobeSidebar(),
+            Expanded(
+              child: ColoredBox(
+                color: Appcolors.beige,
+                child: Center(child: Text('No schedule found')),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final current = week[selected];
+
     return Scaffold(
+      backgroundColor: Appcolors.beige,
       body: Row(
         children: [
-          const ElanSidebar(selectedIndex: 3),
+          const WardrobeSidebar(),
           Expanded(
             child: Container(
               color: Appcolors.beige,
               child: Column(
                 children: [
-                  // Top title bar
-                  Container(
-                    width: double.infinity,
-                    padding:
-                        const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                    decoration: const BoxDecoration(
-                      border: Border(bottom: BorderSide(color: Colors.black38)),
-                    ),
-                    child: const Text('Weekly Planner',
-                        style: TextStyle(fontSize: 18)),
-                  ),
+                  _header(),
                   Expanded(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 600),
-                          child: Column(
-                            children: [
-                              const Text('Add your weekly schedule',
-                                  style: TextStyle(
-                                      fontSize: 18,
-                                      fontStyle: FontStyle.italic)),
-                              const SizedBox(height: 14),
-
-                              // Date picker button
-                              ElevatedButton.icon(
-                                onPressed: pickDate,
-                                icon: const Icon(Icons.calendar_today, size: 16),
-                                label: Text(
-                                  '${startDate.day} ${months[startDate.month - 1]} ${startDate.year}',
-                                ),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Appcolors.maroon,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 24, vertical: 14),
-                                ),
-                              ),
-                              const SizedBox(height: 24),
-
-                              // 7 dynamic rows
-                              for (int i = 0; i < 7; i++) _dayRow(i),
-
-                              const SizedBox(height: 20),
-                              ElevatedButton(
-                                onPressed: saveAndGenerate,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Appcolors.maroon,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 28, vertical: 16),
-                                ),
-                                child: const Text(
-                                    'Save Schedule and Generate outfits'),
-                              ),
-                            ],
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        children: [
+                          const Text(
+                            'Your Outfits for this week',
+                            style: TextStyle(
+                              fontFamily: 'Gelasio',
+                              fontSize: 18,
+                              fontStyle: FontStyle.italic,
+                            ),
                           ),
-                        ),
+                          const SizedBox(height: 16),
+                          _dateChips(),
+                          const SizedBox(height: 24),
+                          _outfitSection(current),
+                        ],
                       ),
                     ),
                   ),
@@ -140,53 +155,161 @@ class _PlannerPgState extends State<PlannerPg> {
     );
   }
 
-  Widget _dayRow(int i) {
-    final d = dateAt(i);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Row(
+  // Baaki pages jaisa header: title left, neeche white divider
+  Widget _header() => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: const [
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, 15, 20, 10),
+            child: Text(
+              'Weekly Planner',
+              style: TextStyle(fontFamily: 'Gelasio', fontSize: 23),
+            ),
+          ),
+          Divider(color: Colors.white),
+        ],
+      );
+
+  // User ki select ki hui dates ke chips
+  Widget _dateChips() => Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: _cardColor,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: List.generate(week.length, (i) {
+            final isSel = i == selected;
+            return GestureDetector(
+              onTap: () => setState(() => selected = i),
+              child: Container(
+                width: 44,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: isSel ? Appcolors.maroon : _chipColor,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  week[i].dayLabel,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                ),
+              ),
+            );
+          }),
+        ),
+      );
+
+  Widget _outfitSection(PlanDay d) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          // Date box: "06 / Dec"
+          // Left: outfit card
           Container(
-            width: 56,
-            height: 52,
+            width: 220,
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Appcolors.maroon,
+              color: _cardColor,
               borderRadius: BorderRadius.circular(8),
             ),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(d.day.toString().padLeft(2, '0'),
-                    style: const TextStyle(color: Colors.white, fontSize: 18)),
-                Text(months[d.month - 1],
-                    style: const TextStyle(color: Colors.white, fontSize: 10)),
+                Text(d.fullLabel, style: const TextStyle(fontSize: 12)),
+                if (d.event.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      d.event,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 320,
+                  child: Image.asset(
+                    d.outfitImage,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) =>
+                        const Icon(Icons.checkroom, size: 80),
+                  ),
+                ),
               ],
             ),
           ),
-          const SizedBox(width: 14),
-          // Event field
-          Expanded(
-            child: TextField(
-              controller: controllers[i],
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                hintText: "what's the event?",
-                hintStyle: const TextStyle(
-                    color: Colors.white70, fontStyle: FontStyle.italic),
-                filled: true,
-                fillColor: Appcolors.button2,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(6),
-                  borderSide: BorderSide.none,
+          const SizedBox(width: 20),
+          // Right: buttons
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: _cardColor,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _actionBtn(Icons.shuffle, 'shuffle outfit', shuffleOutfit),
+                    const SizedBox(width: 10),
+                    _actionBtn(
+                      d.isSaved ? Icons.favorite : Icons.favorite_border,
+                      'Add to Saves',
+                      toggleSave,
+                    ),
+                    const SizedBox(width: 10),
+                    _actionBtn(Icons.calendar_month, 'change Schedule', () {
+                      // TODO: schedule screen pe navigate
+                    }),
+                  ],
                 ),
-              ),
+                const SizedBox(height: 14),
+                OutlinedButton(
+                  onPressed: () {
+                    // TODO: schedule screen pe navigate (naye hafte ke liye)
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Appcolors.maroon,
+                    side: const BorderSide(color: Appcolors.maroon),
+                  ),
+                  child: const Text("Add Next week's schedule"),
+                ),
+              ],
             ),
           ),
         ],
-      ),
-    );
-  }
+      );
+
+  Widget _actionBtn(IconData icon, String label, VoidCallback onTap) =>
+      InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          width: 72,
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: _chipColor,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            children: [
+              Icon(icon, color: Colors.white),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 9),
+              ),
+            ],
+          ),
+        ),
+      );
 }

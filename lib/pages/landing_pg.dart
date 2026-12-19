@@ -24,11 +24,11 @@ class LandingPg extends StatelessWidget {
               children: [
 
                 // Navigation links
-                _navItem(context, 'Home', '/'),
-                _navItem(context, 'About Us', '/about'),
+                
                 _navItem(context, 'Login', '/login'),
                 _navItem(context, 'Sign Up', '/signup'),
-                // _navItem(context, 'Profile', '/profile'),
+                _navItem(context, 'Admin', '/admin-login'),
+                
 
                 const Spacer(),
 
@@ -81,7 +81,7 @@ class LandingPg extends StatelessWidget {
                     errorBuilder: (context, error, stackTrace) {
                       return const Center(
                         child: Text(
-                          'Image not found. Check asset path.',
+                          'Image not found.Slow internect connection',
                           style: TextStyle(color: Colors.white),
                         ),
                       );
@@ -112,7 +112,7 @@ class LandingPg extends StatelessWidget {
         style: const TextStyle(
           color: Colors.white,
           fontFamily:'Gelasio',
-          fontSize: 20,
+          fontSize: 15,
         ),
       ),
     );

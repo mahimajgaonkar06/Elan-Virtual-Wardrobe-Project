@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:elan/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:elan/supabase_client.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:elan/data/account_store.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -19,8 +22,55 @@ class _LoginPageState extends State<LoginPage> {
   bool hidePassword = true;
   bool isLoading = false;
 
+  StreamSubscription<AuthState>? _authSub;
+
+  @override
+  void initState() {
+    super.initState();
+
+    // Google OAuth se wapas aane pe (web pe page reload hota hai) session
+    // yahin pakad ke Home pe bhejte hain. Password login me isLoading true
+    // rehta hai, isliye wo flow yahan double navigate nahi karega.
+    _authSub = supabase.auth.onAuthStateChange.listen((data) async {
+      if (data.event != AuthChangeEvent.signedIn) return;
+      if (isLoading) return;
+
+      final user = data.session?.user;
+      if (user == null) return;
+
+      try {
+        final profile = await supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', user.id)
+            .maybeSingle();
+
+        if (!mounted) return;
+
+        if (profile != null && profile['role'] == 'admin') {
+          await supabase.auth.signOut();
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+                content: Text('Admin account hai. Admin login use karo.')),
+          );
+          return;
+        }
+
+        AccountStore.instance.email = user.email ?? '';
+        context.go('/home');
+      } catch (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Login failed. Please try again.')),
+        );
+      }
+    });
+  }
+
   @override
   void dispose() {
+    _authSub?.cancel();
     emailController.dispose();
     passwordController.dispose();
     super.dispose();
@@ -73,12 +123,29 @@ class _LoginPageState extends State<LoginPage> {
       if (!mounted) return;
 
       if (response.session != null) {
+        // role check: admin ko user login se ghusne nahi dena
+        final profile = await supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', response.user!.id)
+            .single();
+
+        if (!mounted) return;
+
+        if (profile['role'] == 'admin') {
+          await supabase.auth.signOut();
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+                content: Text('Admin account hai. Admin login use karo.')),
+          );
+          return;
+        }
+
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Login successful!'),
-          ),
+          const SnackBar(content: Text('Login successful!')),
         );
-        AccountStore.instance.email = emailController.text.trim();
+        AccountStore.instance.email = email;
         context.go('/home');
       }
     } on AuthException catch (error) {
@@ -106,6 +173,26 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  Future<void> _loginWithGoogle() async {
+    try {
+      await supabase.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: kIsWeb ? null : 'io.supabase.elan://login-callback/',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Google login failed: $e')),
+      );
+    }
+  }
+
+  void _loginWithApple() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Apple login coming soon')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -121,7 +208,7 @@ class _LoginPageState extends State<LoginPage> {
           ),
 
           Container(
-            color: Appcolors.cardDark,
+            color: const Color.fromARGB(34, 148, 4, 4),
           ),
 
           Center(
@@ -133,7 +220,7 @@ class _LoginPageState extends State<LoginPage> {
                   vertical: 35,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xAA250F0A),
+                  color: const Color.fromARGB(193, 37, 15, 10),
                   borderRadius: BorderRadius.circular(15),
                 ),
                 child: Column(
@@ -189,7 +276,7 @@ class _LoginPageState extends State<LoginPage> {
                           },
                         ),
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(4),
+                          borderRadius: BorderRadius.circular(9),
                         ),
                       ),
                     ),
@@ -206,7 +293,7 @@ class _LoginPageState extends State<LoginPage> {
                           'Forgot password?',
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 12,
+                            fontSize: 14,
                           ),
                         ),
                       ),
@@ -228,11 +315,14 @@ class _LoginPageState extends State<LoginPage> {
                           ? const SizedBox(
                               height: 20,
                               width: 20,
+                              
                               child: CircularProgressIndicator(
-                                strokeWidth: 2,
+                                strokeWidth: 5,
+                                
                               ),
                             )
-                          : const Text('Log-in'),
+                          : const Text('Log-in',style: TextStyle(fontFamily:'Gelasio',fontSize:18),),
+                          
                     ),
 
                     const SizedBox(height: 10),
@@ -245,7 +335,7 @@ class _LoginPageState extends State<LoginPage> {
                         "Don't have an account? Sign Up",
                         style: TextStyle(
                           color: Colors.white,
-                          fontSize: 12,
+                          fontSize: 15,
                           decoration: TextDecoration.underline,
                         ),
                       ),
@@ -256,26 +346,36 @@ class _LoginPageState extends State<LoginPage> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const CircleAvatar(
-                          backgroundColor: Colors.white,
-                          child: Text(
-                            'G',
-                            style: TextStyle(
-                              color: Color.fromARGB(255, 0, 156, 47),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 22,
+                        // Google
+                        InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: _loginWithGoogle,
+                          child: const CircleAvatar(
+                            backgroundColor: Colors.white,
+                            child: Text(
+                              'G',
+                              style: TextStyle(
+                                color: Color.fromARGB(255, 0, 156, 47),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 22,
+                              ),
                             ),
                           ),
                         ),
 
                         const SizedBox(width: 40),
 
-                        const CircleAvatar(
-                          backgroundColor: Colors.white,
-                          child: Icon(
-                            Icons.apple,
-                            color: Colors.black,
-                            size: 25,
+                        // Apple (coming soon)
+                        InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: _loginWithApple,
+                          child: const CircleAvatar(
+                            backgroundColor: Colors.white,
+                            child: Icon(
+                              Icons.apple,
+                              color: Colors.black,
+                              size: 24,
+                            ),
                           ),
                         ),
                       ],

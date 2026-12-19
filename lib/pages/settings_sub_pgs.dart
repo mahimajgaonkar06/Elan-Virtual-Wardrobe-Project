@@ -11,6 +11,25 @@ import 'package:elan/widgets/settings_widgets.dart';
 const TextStyle _body = TextStyle(fontFamily: 'Gelasio', fontSize: 13);
 const SizedBox _gap = SizedBox(height: 14);
 
+// Admin panel mai dikhane ke liye user ka naam (naam na ho toh email)
+Future<String> _myName() async {
+  final db = Supabase.instance.client;
+  final u = db.auth.currentUser;
+  if (u == null) return 'User';
+  try {
+    final p = await db
+        .from('profiles')
+        .select('full_name,email')
+        .eq('id', u.id)
+        .single();
+    final n = (p['full_name'] as String?)?.trim();
+    if (n != null && n.isNotEmpty) return n;
+    return (p['email'] as String?) ?? u.email ?? 'User';
+  } catch (_) {
+    return u.email ?? 'User';
+  }
+}
+
 // =====================================================================
 // 1) CHANGE PASSWORD  (purana password -> naya -> confirm, + Forgot password)
 // =====================================================================
@@ -191,11 +210,11 @@ class _ForgotPasswordPgState extends State<ForgotPasswordPg> {
         emailErr = null;
         step = 1;
       });
-      showMsg(context, 'Code bheja gaya: $e. Inbox aur spam dono dekho.');
+      showMsg(context, 'Code sent!: $e. Check your inbox or spam');
     } on AuthException catch (err) {
       if (mounted) setState(() => emailErr = err.message);
     } catch (_) {
-      if (mounted) showMsg(context, 'Kuch galat hua, dobara try karo');
+      if (mounted) showMsg(context, 'Something went wrong.Please try again later!');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -206,7 +225,7 @@ class _ForgotPasswordPgState extends State<ForgotPasswordPg> {
     setState(() => otpErr = newErr = confErr = null);
 
     if (otpC.text.trim().isEmpty) {
-      setState(() => otpErr = 'Email wala code daalo');
+      setState(() => otpErr = 'Please enter the code sent on your email');
       return;
     }
     final v = validateNewPassword(newC.text);
@@ -215,7 +234,7 @@ class _ForgotPasswordPgState extends State<ForgotPasswordPg> {
       return;
     }
     if (newC.text != confC.text) {
-      setState(() => confErr = 'Passwords match nahi kar rahe');
+      setState(() => confErr = 'Passwords doesnt match!');
       return;
     }
 
@@ -231,14 +250,14 @@ class _ForgotPasswordPgState extends State<ForgotPasswordPg> {
         );
       } on AuthException {
         if (!mounted) return;
-        setState(() => otpErr = 'Galat ya expire hua code');
+        setState(() => otpErr = 'invalid code');
         return;
       }
 
       // Naya password save
       await auth.updateUser(UserAttributes(password: newC.text));
       if (!mounted) return;
-      showMsg(context, 'Password reset ho gaya. Naye password se login karo.');
+      showMsg(context, 'Password reset successful!.Login with new Password');
 
       if (widget.standalone) {
         await auth.signOut(); // fresh login karwate hain
@@ -249,7 +268,7 @@ class _ForgotPasswordPgState extends State<ForgotPasswordPg> {
     } on AuthException catch (e) {
       if (mounted) setState(() => newErr = e.message);
     } catch (_) {
-      if (mounted) showMsg(context, 'Kuch galat hua, dobara try karo');
+      if (mounted) showMsg(context, 'Something went wrong.Please try again later!');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -264,7 +283,7 @@ class _ForgotPasswordPgState extends State<ForgotPasswordPg> {
         children: [
           if (step == 0) ...[
             const Text(
-              'Apna registered email daalo, hum ek code bhejenge.',
+              'Enter your registered email.',
               style: _body,
             ),
             _gap,
@@ -279,7 +298,7 @@ class _ForgotPasswordPgState extends State<ForgotPasswordPg> {
               onPressed: busy ? null : sendCode,
             ),
           ] else ...[
-            Text('Code ${emailC.text.trim()} pe bheja gaya hai.', style: _body),
+            Text('Code sent on${emailC.text.trim()}', style: _body),
             _gap,
             TextField(
               controller: otpC,
@@ -318,41 +337,47 @@ class _ForgotPasswordPgState extends State<ForgotPasswordPg> {
 
     // Login se: bina sidebar, simple centered page
     if (widget.standalone) {
-      return Scaffold(
-        backgroundColor: Appcolors.beige,
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        InkWell(
-                          onTap: () => context.go('/login'),
-                          child: const Icon(Icons.arrow_back,
-                              color: Appcolors.maroon),
-                        ),
-                        const SizedBox(width: 10),
-                        const Text('Forgot Password',
-                            style: TextStyle(
-                                fontFamily: 'Gelasio', fontSize: 23)),
-                      ],
-                    ),
-                    const Divider(color: Colors.white),
-                    const SizedBox(height: 14),
-                    form,
-                  ],
-                ),
+  return Scaffold(
+    backgroundColor: Appcolors.beige,
+    body: SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Header: full width
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+              child: Row(
+                children: [
+                  InkWell(
+                    onTap: () => context.go('/login'),
+                    child: const Icon(Icons.arrow_back,
+                        color: Appcolors.maroon),
+                  ),
+                  const SizedBox(width: 20),
+                  const Text('Forgot Password',
+                      style:
+                          TextStyle(fontFamily: 'Gelasio', fontSize: 23)),
+                ],
               ),
             ),
-          ),
+
+            // Divider: pure screen pe
+            const SizedBox(height: 12),
+            const Divider(color: Colors.white, height: 1, thickness: 1),
+            const SizedBox(height: 15),
+
+            // Form: sirf ye 460 me centered
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Center(child: form),
+            ),
+          ],
         ),
-      );
-    }
+      ),
+    ),
+  );
+}
 
     // Settings se: sidebar ke saath
     return ElanPageShell(
@@ -600,7 +625,7 @@ class _TwoFactorPgState extends State<TwoFactorPg> {
 }
 
 // =====================================================================
-// 4) MANAGE DATA
+// 4) MANAGE DATA  (+ DELETE ACCOUNT)
 // =====================================================================
 class ManageDataPg extends StatefulWidget {
   const ManageDataPg({super.key});
@@ -611,6 +636,30 @@ class ManageDataPg extends StatefulWidget {
 
 class _ManageDataPgState extends State<ManageDataPg> {
   bool confirmClear = false; // inline confirm (popup nahi)
+  bool confirmDelete = false; // delete account confirm
+  bool deleting = false;
+
+  // Soft delete: profile ka status 'deleted' -> admin dashboard mai count badhega
+  Future<void> _deleteAccount() async {
+    final db = Supabase.instance.client;
+    final uid = db.auth.currentUser?.id;
+    if (uid == null) return;
+
+    setState(() => deleting = true);
+    try {
+      await db.from('profiles').update({'status': 'deleted'}).eq('id', uid);
+      await db.auth.signOut();
+      if (!mounted) return;
+      context.go('/');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        deleting = false;
+        confirmDelete = false;
+      });
+      showMsg(context, 'Account delete nahi ho paya, dobara try karo');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -695,6 +744,52 @@ class _ManageDataPgState extends State<ManageDataPg> {
                   ),
               ],
             ),
+
+            // ---------------- NEW: DELETE ACCOUNT ----------------
+            SettingsSection(
+              title: 'Delete account',
+              children: [
+                if (!confirmDelete)
+                  SettingsTile(
+                    label: 'Delete my account',
+                    trailing: const Icon(Icons.person_remove_outlined,
+                        size: 18, color: Appcolors.maroon),
+                    onTap: () => setState(() => confirmDelete = true),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Appcolors.maroon,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                              'Account delete kar dein? Ye wapas nahi hoga.',
+                              style: TextStyle(
+                                  fontFamily: 'Gelasio',
+                                  fontSize: 13,
+                                  color: Colors.white)),
+                        ),
+                        TextButton(
+                          onPressed: deleting ? null : _deleteAccount,
+                          child: Text(deleting ? 'Deleting...' : 'Yes, delete',
+                              style: const TextStyle(color: Colors.white)),
+                        ),
+                        TextButton(
+                          onPressed: deleting
+                              ? null
+                              : () => setState(() => confirmDelete = false),
+                          child: const Text('Cancel',
+                              style: TextStyle(color: Colors.white)),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ],
         ),
       ),
@@ -766,7 +861,7 @@ class FaqsPg extends StatelessWidget {
 }
 
 // =====================================================================
-// 6) CONTACT SUPPORT
+// 6) CONTACT SUPPORT  (-> tickets, + optional rating -> feedbacks review)
 // =====================================================================
 class ContactSupportPg extends StatefulWidget {
   const ContactSupportPg({super.key});
@@ -779,6 +874,8 @@ class _ContactSupportPgState extends State<ContactSupportPg> {
   final subjectC = TextEditingController();
   final msgC = TextEditingController();
   String? err;
+  int rating = 0; // 0 = rating nahi di (optional)
+  bool busy = false;
 
   @override
   void dispose() {
@@ -787,14 +884,53 @@ class _ContactSupportPgState extends State<ContactSupportPg> {
     super.dispose();
   }
 
-  void send() {
+  Future<void> send() async {
     if (subjectC.text.trim().isEmpty || msgC.text.trim().isEmpty) {
       setState(() => err = 'Subject aur message dono bharo');
       return;
     }
-    // TODO: backend / email service
-    showMsg(context, 'Message sent. Hum 48 hours mai reply karenge.');
-    goBackToSettings(context);
+
+    final db = Supabase.instance.client;
+    final uid = db.auth.currentUser?.id;
+    if (uid == null) {
+      showMsg(context, 'Session khatam ho gaya, dobara login karo');
+      context.go('/login');
+      return;
+    }
+
+    setState(() {
+      err = null;
+      busy = true;
+    });
+
+    try {
+      // Admin ke "Support" tab mai ticket
+      await db.from('tickets').insert({
+        'user_id': uid,
+        'subject': subjectC.text.trim(),
+        'message': msgC.text.trim(),
+        'priority': 'medium',
+      });
+
+      // Rating di hai toh admin ke "Feedbacks" tab mai review
+      if (rating > 0) {
+        await db.from('feedbacks').insert({
+          'user_id': uid,
+          'user_name': await _myName(),
+          'message': msgC.text.trim(),
+          'rating': rating,
+          'type': 'review',
+        });
+      }
+
+      if (!mounted) return;
+      showMsg(context, 'Message sent. Hum 48 hours mai reply karenge.');
+      goBackToSettings(context);
+    } catch (_) {
+      if (mounted) showMsg(context, 'Send nahi ho paya, dobara try karo');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   @override
@@ -817,8 +953,30 @@ class _ContactSupportPgState extends State<ContactSupportPg> {
               maxLines: 6,
               decoration: elanInput('How can we help?', error: err),
             ),
+            _gap,
+            const Text('Rate your experience (optional)', style: _body),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                for (int s = 1; s <= 5; s++)
+                  InkWell(
+                    onTap: () => setState(() => rating = (rating == s) ? 0 : s),
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: Icon(
+                        s <= rating ? Icons.star : Icons.star_border,
+                        color: Appcolors.maroon,
+                        size: 26,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
             const SizedBox(height: 18),
-            ElanButton(label: 'Send', onPressed: send),
+            ElanButton(
+              label: busy ? 'Sending...' : 'Send',
+              onPressed: busy ? null : send,
+            ),
           ],
         ),
       ),
@@ -827,7 +985,7 @@ class _ContactSupportPgState extends State<ContactSupportPg> {
 }
 
 // =====================================================================
-// 7) REPORT PROBLEM
+// 7) REPORT PROBLEM  (-> tickets high priority + feedbacks complaint)
 // =====================================================================
 class ReportProblemPg extends StatefulWidget {
   const ReportProblemPg({super.key});
@@ -848,6 +1006,7 @@ class _ReportProblemPgState extends State<ReportProblemPg> {
   String cat = cats.first;
   final descC = TextEditingController();
   String? err;
+  bool busy = false;
 
   @override
   void dispose() {
@@ -855,14 +1014,53 @@ class _ReportProblemPgState extends State<ReportProblemPg> {
     super.dispose();
   }
 
-  void send() {
-    if (descC.text.trim().length < 10) {
+  Future<void> send() async {
+    final desc = descC.text.trim();
+    if (desc.length < 10) {
       setState(() => err = 'Thoda detail mai batao (10+ characters)');
       return;
     }
-    // TODO: backend
-    showMsg(context, 'Thanks! Problem report ho gayi.');
-    goBackToSettings(context);
+
+    final db = Supabase.instance.client;
+    final uid = db.auth.currentUser?.id;
+    if (uid == null) {
+      showMsg(context, 'Session khatam ho gaya, dobara login karo');
+      context.go('/login');
+      return;
+    }
+
+    setState(() {
+      err = null;
+      busy = true;
+    });
+
+    try {
+      // Admin ke "Support" tab mai ticket (subject = category + short desc)
+      final short = desc.length > 50 ? '${desc.substring(0, 50)}...' : desc;
+      await db.from('tickets').insert({
+        'user_id': uid,
+        'subject': '[$cat] $short',
+        'message': desc,
+        'priority': 'high',
+      });
+
+      // Admin ke "Feedbacks" tab mai complaint
+      await db.from('feedbacks').insert({
+        'user_id': uid,
+        'user_name': await _myName(),
+        'message': '[$cat] $desc',
+        'rating': 0,
+        'type': 'complaint',
+      });
+
+      if (!mounted) return;
+      showMsg(context, 'Thanks! Problem report ho gayi.');
+      goBackToSettings(context);
+    } catch (_) {
+      if (mounted) showMsg(context, 'Report nahi ho paayi, dobara try karo');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   @override
@@ -894,7 +1092,10 @@ class _ReportProblemPgState extends State<ReportProblemPg> {
               decoration: elanInput('What went wrong?', error: err),
             ),
             const SizedBox(height: 18),
-            ElanButton(label: 'Submit', onPressed: send),
+            ElanButton(
+              label: busy ? 'Submitting...' : 'Submit',
+              onPressed: busy ? null : send,
+            ),
           ],
         ),
       ),

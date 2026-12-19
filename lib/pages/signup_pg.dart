@@ -2,6 +2,7 @@ import 'package:elan/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:elan/data/account_store.dart';
 
 class SignupPage extends StatefulWidget {
   const SignupPage({super.key});
@@ -98,7 +99,8 @@ class _SignupPageState extends State<SignupPage> {
 
       if (response.session != null) {
         _showMessage('Account created successfully!');
-
+        AccountStore.instance.email = emailController.text.trim();
+       
         context.go('/home');
       } else {
         _showMessage(

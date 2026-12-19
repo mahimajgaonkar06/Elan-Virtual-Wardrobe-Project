@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:elan/theme/app_colors.dart';
-import 'package:elan/widgets/wardrobe_sidebar.dart';
+import 'package:go_router/go_router.dart';
+import 'package:elan/pages/sidebar_pg.dart';
+import 'package:elan/data/saved_looks_store.dart';
 
 // ====== Outfit images: assets/outfits/out01.png, out02.png ... ======
 // Kitni images hain woh yahan likh de (out01 se out?? tak)
@@ -87,9 +89,19 @@ class _PlannerPgState extends State<PlannerPg> {
   }
 
   void toggleSave() {
-    setState(() {
-      week[selected] = week[selected].copyWith(isSaved: !week[selected].isSaved);
-    });
+    final d = week[selected];
+    final store = SavedLooksStore.instance;
+    final wasSaved = store.contains(d.outfitImage);
+    store.toggle(d.outfitImage, label: d.fullLabel);
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(
+        wasSaved ? 'Removed from Saved Looks' : 'Added to Saved Looks',
+        style: const TextStyle(fontFamily: 'Gelasio'),
+      ),
+      backgroundColor: Appcolors.maroon,
+      duration: const Duration(seconds: 1),
+    ));
   }
 
   @override
@@ -100,7 +112,7 @@ class _PlannerPgState extends State<PlannerPg> {
         backgroundColor: Appcolors.beige,
         body: Row(
           children: const [
-            WardrobeSidebar(),
+            ElanSidebar(selectedIndex: 3),
             Expanded(
               child: ColoredBox(
                 color: Appcolors.beige,
@@ -118,7 +130,7 @@ class _PlannerPgState extends State<PlannerPg> {
       backgroundColor: Appcolors.beige,
       body: Row(
         children: [
-          const WardrobeSidebar(),
+          const ElanSidebar(selectedIndex: 3),
           Expanded(
             child: Container(
               color: Appcolors.beige,
@@ -195,7 +207,8 @@ class _PlannerPgState extends State<PlannerPg> {
                 ),
                 child: Text(
                   week[i].dayLabel,
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  style: const TextStyle(
+                      fontFamily: 'Gelasio', color: Colors.white, fontSize: 13),
                 ),
               ),
             );
@@ -217,7 +230,8 @@ class _PlannerPgState extends State<PlannerPg> {
             ),
             child: Column(
               children: [
-                Text(d.fullLabel, style: const TextStyle(fontSize: 12)),
+                Text(d.fullLabel,
+                    style: const TextStyle(fontFamily: 'Gelasio', fontSize: 12)),
                 if (d.event.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
@@ -227,6 +241,7 @@ class _PlannerPgState extends State<PlannerPg> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
+                        fontFamily: 'Gelasio',
                         fontSize: 10,
                         fontStyle: FontStyle.italic,
                       ),
@@ -261,26 +276,29 @@ class _PlannerPgState extends State<PlannerPg> {
                     _actionBtn(Icons.shuffle, 'shuffle outfit', shuffleOutfit),
                     const SizedBox(width: 10),
                     _actionBtn(
-                      d.isSaved ? Icons.favorite : Icons.favorite_border,
+                      SavedLooksStore.instance.contains(d.outfitImage)
+                          ? Icons.favorite
+                          : Icons.favorite_border,
                       'Add to Saves',
                       toggleSave,
                     ),
                     const SizedBox(width: 10),
                     _actionBtn(Icons.calendar_month, 'change Schedule', () {
-                      // TODO: schedule screen pe navigate
+                      context.go('/planner');
                     }),
                   ],
                 ),
                 const SizedBox(height: 14),
                 OutlinedButton(
                   onPressed: () {
-                    // TODO: schedule screen pe navigate (naye hafte ke liye)
+                    context.go('/planner');
                   },
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Appcolors.maroon,
                     side: const BorderSide(color: Appcolors.maroon),
                   ),
-                  child: const Text("Add Next week's schedule"),
+                  child: const Text("Add Next week's schedule",
+                      style: TextStyle(fontFamily: 'Gelasio')),
                 ),
               ],
             ),
@@ -306,7 +324,8 @@ class _PlannerPgState extends State<PlannerPg> {
               Text(
                 label,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white, fontSize: 9),
+                style: const TextStyle(
+                    fontFamily: 'Gelasio', color: Colors.white, fontSize: 9),
               ),
             ],
           ),

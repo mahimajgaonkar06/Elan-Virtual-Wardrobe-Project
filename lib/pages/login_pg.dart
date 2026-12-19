@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:elan/supabase_client.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:elan/data/account_store.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -77,7 +78,7 @@ class _LoginPageState extends State<LoginPage> {
             content: Text('Login successful!'),
           ),
         );
-
+        AccountStore.instance.email = emailController.text.trim();
         context.go('/home');
       }
     } on AuthException catch (error) {
@@ -199,7 +200,7 @@ class _LoginPageState extends State<LoginPage> {
                       alignment: Alignment.centerLeft,
                       child: TextButton(
                         onPressed: () {
-                          // Forgot password functionality will be added later.
+                          context.go('/forgot-password');
                         },
                         child: const Text(
                           'Forgot password?',

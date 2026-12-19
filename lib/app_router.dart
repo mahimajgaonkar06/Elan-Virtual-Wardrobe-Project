@@ -27,6 +27,15 @@ import 'package:elan/pages/loading_flow_pg.dart';
 //schedule page
 import 'package:elan/pages/planner_schedule_pg.dart';
 
+// saved outfits page
+import 'package:elan/pages/saved_looks_pg.dart';
+
+// settings page
+import 'package:elan/pages/settings_pg.dart';
+import 'package:elan/pages/settings_sub_pgs.dart';
+
+
+
 // Temporary page until actual pages are created
 class FuturePage extends StatelessWidget {
   final String title;
@@ -134,15 +143,50 @@ final router = GoRouter(
     GoRoute(
       path: '/saved-looks',
       builder: (context, state) =>
-          const FuturePage(title: 'Saved Looks'),
+          const SavedLooksPg(),
     ),
 
     // Settings
     GoRoute(
       path: '/settings',
       builder: (context, state) =>
-          const FuturePage(title: 'Settings'),
+          const SettingsPg(),
     ),
+
+    // changing password
+    GoRoute(path: '/settings/change-password', 
+    builder: (context, state) => const ChangePasswordPg()),
+
+    // forgot password
+    GoRoute(path: '/settings/forgot-password',
+     builder: (context, state) => const ForgotPasswordPg()),
+
+    //forgot pass -login
+    // forgot password
+    GoRoute(path: '/forgot-password',
+     builder: (context, state) => const ForgotPasswordPg(standalone: true)),
+
+    // 2FA
+    GoRoute(path: '/settings/two-factor',
+     builder: (context, state) => const TwoFactorPg()),
+
+    // managing data
+    GoRoute(path: '/settings/manage-data',
+     builder: (context, state) => const ManageDataPg()),
+
+    // FAQs
+    GoRoute(path: '/settings/faqs', 
+    builder: (context, state) => const FaqsPg()),
+    
+
+// contact us
+    GoRoute(path: '/settings/contact', 
+    builder: (context, state) => const ContactSupportPg()),
+
+    // report problem
+
+    GoRoute(path: '/settings/report', 
+    builder: (context, state) => const ReportProblemPg()),
 
     // Wardrobe entry
     GoRoute(

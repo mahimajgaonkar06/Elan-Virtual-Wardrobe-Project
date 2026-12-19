@@ -1,0 +1,222 @@
+[
+  {
+    "schemaname": "public",
+    "tablename": "planner_schedule_days",
+    "policyname": "Users can add own schedule days",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "(EXISTS ( SELECT 1\n   FROM planner_schedules s\n  WHERE ((s.id = planner_schedule_days.schedule_id) AND (s.user_id = auth.uid()))))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "planner_schedule_days",
+    "policyname": "Users can delete own schedule days",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "DELETE",
+    "qual": "(EXISTS ( SELECT 1\n   FROM planner_schedules s\n  WHERE ((s.id = planner_schedule_days.schedule_id) AND (s.user_id = auth.uid()))))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "planner_schedule_days",
+    "policyname": "Users can update own schedule days",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "UPDATE",
+    "qual": "(EXISTS ( SELECT 1\n   FROM planner_schedules s\n  WHERE ((s.id = planner_schedule_days.schedule_id) AND (s.user_id = auth.uid()))))",
+    "with_check": "(EXISTS ( SELECT 1\n   FROM planner_schedules s\n  WHERE ((s.id = planner_schedule_days.schedule_id) AND (s.user_id = auth.uid()))))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "planner_schedule_days",
+    "policyname": "Users can view own schedule days",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "SELECT",
+    "qual": "(EXISTS ( SELECT 1\n   FROM planner_schedules s\n  WHERE ((s.id = planner_schedule_days.schedule_id) AND (s.user_id = auth.uid()))))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "planner_schedules",
+    "policyname": "Users can create own schedules",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "(auth.uid() = user_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "planner_schedules",
+    "policyname": "Users can delete own schedules",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "DELETE",
+    "qual": "(auth.uid() = user_id)",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "planner_schedules",
+    "policyname": "Users can update own schedules",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "UPDATE",
+    "qual": "(auth.uid() = user_id)",
+    "with_check": "(auth.uid() = user_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "planner_schedules",
+    "policyname": "Users can view own schedules",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "SELECT",
+    "qual": "(auth.uid() = user_id)",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "profiles",
+    "policyname": "Users can create own profile",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "(auth.uid() = user_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "profiles",
+    "policyname": "Users can update own profile",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "UPDATE",
+    "qual": "(auth.uid() = user_id)",
+    "with_check": "(auth.uid() = user_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "profiles",
+    "policyname": "Users can view own profile",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "SELECT",
+    "qual": "(auth.uid() = user_id)",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "saved_look_items",
+    "policyname": "Users can add own saved look items",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "(EXISTS ( SELECT 1\n   FROM (saved_looks l\n     JOIN wardrobe_items w ON ((w.id = saved_look_items.wardrobe_item_id)))\n  WHERE ((l.id = saved_look_items.saved_look_id) AND (l.user_id = auth.uid()) AND (w.user_id = auth.uid()))))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "saved_look_items",
+    "policyname": "Users can delete own saved look items",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "DELETE",
+    "qual": "(EXISTS ( SELECT 1\n   FROM saved_looks l\n  WHERE ((l.id = saved_look_items.saved_look_id) AND (l.user_id = auth.uid()))))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "saved_look_items",
+    "policyname": "Users can view own saved look items",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "SELECT",
+    "qual": "(EXISTS ( SELECT 1\n   FROM saved_looks l\n  WHERE ((l.id = saved_look_items.saved_look_id) AND (l.user_id = auth.uid()))))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "saved_looks",
+    "policyname": "Users can delete own saved looks",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "DELETE",
+    "qual": "(auth.uid() = user_id)",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "saved_looks",
+    "policyname": "Users can save own looks",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "(auth.uid() = user_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "saved_looks",
+    "policyname": "Users can update own saved looks",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "UPDATE",
+    "qual": "(auth.uid() = user_id)",
+    "with_check": "(auth.uid() = user_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "saved_looks",
+    "policyname": "Users can view own saved looks",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "SELECT",
+    "qual": "(auth.uid() = user_id)",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "wardrobe_items",
+    "policyname": "Users can add own wardrobe items",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "(auth.uid() = user_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "wardrobe_items",
+    "policyname": "Users can delete own wardrobe items",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "DELETE",
+    "qual": "(auth.uid() = user_id)",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "wardrobe_items",
+    "policyname": "Users can update own wardrobe items",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "UPDATE",
+    "qual": "(auth.uid() = user_id)",
+    "with_check": "(auth.uid() = user_id)"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "wardrobe_items",
+    "policyname": "Users can view own wardrobe",
+    "permissive": "PERMISSIVE",
+    "roles": "{public}",
+    "cmd": "SELECT",
+    "qual": "(auth.uid() = user_id)",
+    "with_check": null
+  }
+]

@@ -1,3 +1,4 @@
+
 import 'dart:async';
 
 import 'package:elan/theme/app_colors.dart';
@@ -6,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:elan/supabase_client.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:elan/data/account_store.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -28,9 +29,6 @@ class _LoginPageState extends State<LoginPage> {
   void initState() {
     super.initState();
 
-    // Google OAuth se wapas aane pe (web pe page reload hota hai) session
-    // yahin pakad ke Home pe bhejte hain. Password login me isLoading true
-    // rehta hai, isliye wo flow yahan double navigate nahi karega.
     _authSub = supabase.auth.onAuthStateChange.listen((data) async {
       if (data.event != AuthChangeEvent.signedIn) return;
       if (isLoading) return;
@@ -42,27 +40,56 @@ class _LoginPageState extends State<LoginPage> {
         final profile = await supabase
             .from('profiles')
             .select('role')
-            .eq('id', user.id)
+            .eq('user_id', user.id)
             .maybeSingle();
 
         if (!mounted) return;
 
-        if (profile != null && profile['role'] == 'admin') {
+        if (profile == null) {
           await supabase.auth.signOut();
+
           if (!mounted) return;
+
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('Admin account hai. Admin login use karo.')),
+              content: Text(
+                'Profile not found. Please contact support.',
+              ),
+            ),
+          );
+          return;
+        }
+
+        if (profile['role'] == 'admin') {
+          await supabase.auth.signOut();
+
+          if (!mounted) return;
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Admin account hai. Admin login use karo.',
+              ),
+            ),
           );
           return;
         }
 
         AccountStore.instance.email = user.email ?? '';
         context.go('/home');
-      } catch (_) {
+      } catch (error, st) {
+        debugPrint('AUTH LISTENER ERROR: $error\n$st');
+
+        try {
+          await supabase.auth.signOut();
+        } catch (_) {}
+
         if (!mounted) return;
+
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Login failed. Please try again.')),
+          const SnackBar(
+            content: Text('Login failed. Please try again.'),
+          ),
         );
       }
     });
@@ -97,6 +124,7 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
+  // EMAIL AND PASSWORD LOGIN
   Future<void> _login() async {
     final email = emailController.text.trim();
     final password = passwordController.text;
@@ -123,28 +151,50 @@ class _LoginPageState extends State<LoginPage> {
       if (!mounted) return;
 
       if (response.session != null) {
-        // role check: admin ko user login se ghusne nahi dena
         final profile = await supabase
             .from('profiles')
             .select('role')
-            .eq('id', response.user!.id)
-            .single();
+            .eq('user_id', response.user!.id)
+            .maybeSingle();
 
         if (!mounted) return;
 
-        if (profile['role'] == 'admin') {
+        if (profile == null) {
           await supabase.auth.signOut();
+
           if (!mounted) return;
+
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('Admin account hai. Admin login use karo.')),
+              content: Text(
+                'Profile not found. Please contact support.',
+              ),
+            ),
+          );
+          return;
+        }
+
+        if (profile['role'] == 'admin') {
+          await supabase.auth.signOut();
+
+          if (!mounted) return;
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Admin account hai. Admin login use karo.',
+              ),
+            ),
           );
           return;
         }
 
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Login successful!')),
+          const SnackBar(
+            content: Text('Login successful!'),
+          ),
         );
+
         AccountStore.instance.email = email;
         context.go('/home');
       }
@@ -156,12 +206,18 @@ class _LoginPageState extends State<LoginPage> {
           content: Text(error.message),
         ),
       );
-    } catch (error) {
+    } catch (error, st) {
+      debugPrint('LOGIN ERROR: $error\n$st');
+
+      try {
+        await supabase.auth.signOut();
+      } catch (_) {}
+
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Something went wrong. Please try again.'),
+        SnackBar(
+          content: Text('Error: $error'),
         ),
       );
     } finally {
@@ -173,23 +229,40 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  // GOOGLE LOGIN
   Future<void> _loginWithGoogle() async {
     try {
       await supabase.auth.signInWithOAuth(
         OAuthProvider.google,
-        redirectTo: kIsWeb ? null : 'io.supabase.elan://login-callback/',
+        redirectTo: kIsWeb
+            ? null
+            : 'io.supabase.elan://login-callback/',
       );
-    } catch (e) {
+    } on AuthException catch (error) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Google login failed: $e')),
+        SnackBar(
+          content: Text('Google login failed: ${error.message}'),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Google login failed: $error'),
+        ),
       );
     }
   }
 
+  // APPLE LOGIN - COMING SOON
   void _loginWithApple() {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Apple login coming soon')),
+      const SnackBar(
+        content: Text('Apple login coming soon'),
+      ),
     );
   }
 
@@ -203,7 +276,9 @@ class _LoginPageState extends State<LoginPage> {
             'assets/images/login_bg.png',
             fit: BoxFit.cover,
             errorBuilder: (context, error, stackTrace) {
-              return Container(color: Appcolors.landingGrey);
+              return Container(
+                color: Appcolors.landingGrey,
+              );
             },
           ),
 
@@ -313,16 +388,19 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                       child: isLoading
                           ? const SizedBox(
-                              height: 20,
                               width: 20,
-                              
+                              height: 20,
                               child: CircularProgressIndicator(
                                 strokeWidth: 5,
-                                
                               ),
                             )
-                          : const Text('Log-in',style: TextStyle(fontFamily:'Gelasio',fontSize:18),),
-                          
+                          : const Text(
+                              'Log-in',
+                              style: TextStyle(
+                                fontFamily: 'Gelasio',
+                                fontSize: 18,
+                              ),
+                            ),
                     ),
 
                     const SizedBox(height: 10),
@@ -346,7 +424,6 @@ class _LoginPageState extends State<LoginPage> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        // Google
                         InkWell(
                           customBorder: const CircleBorder(),
                           onTap: _loginWithGoogle,
@@ -365,7 +442,6 @@ class _LoginPageState extends State<LoginPage> {
 
                         const SizedBox(width: 40),
 
-                        // Apple (coming soon)
                         InkWell(
                           customBorder: const CircleBorder(),
                           onTap: _loginWithApple,

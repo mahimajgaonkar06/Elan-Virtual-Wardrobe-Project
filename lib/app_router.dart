@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -21,17 +22,15 @@ import 'package:elan/pages/tryon_pg.dart';
 
 // Planner pages
 import 'package:elan/pages/planner_pg.dart';
+import 'package:elan/pages/planner_schedule_pg.dart';
 
 // Loading page
 import 'package:elan/pages/loading_flow_pg.dart';
 
-//schedule page
-import 'package:elan/pages/planner_schedule_pg.dart';
-
-// saved outfits page
+// Saved outfits
 import 'package:elan/pages/saved_looks_pg.dart';
 
-// settings page
+// Settings pages
 import 'package:elan/pages/settings_pg.dart';
 import 'package:elan/pages/settings_sub_pgs.dart';
 
@@ -40,42 +39,59 @@ import 'package:elan/admin/admin_shell.dart';
 import 'package:elan/admin/admin_login_pg.dart';
 
 // ---------------------------------------------------------------
-// AUTH + ROLE NOTIFIER (router ko batata hai ki user/admin kaun hai)
+// AUTH + ROLE NOTIFIER
 // ---------------------------------------------------------------
+
 class AuthNotifier extends ChangeNotifier {
   final _db = Supabase.instance.client;
-  String? role; // null = abhi load ho raha hai ya logged out
+
+  String? role;
 
   AuthNotifier() {
     _load();
+
     _db.auth.onAuthStateChange.listen((_) {
-      role = null; // user badla toh role dobara load hoga
+      role = null;
       _load();
     });
   }
 
   Future<void> _load() async {
     final u = _db.auth.currentUser;
+
     if (u == null) {
       role = null;
       PresenceService.stop();
     } else {
       try {
-        final p =
-            await _db.from('profiles').select('role').eq('id', u.id).single();
+        final p = await _db
+            .from('profiles')
+            .select('role')
+            .eq('id', u.id)
+            .single();
+
         role = p['role'] as String;
       } catch (_) {
         role = 'user';
       }
-      role == 'admin' ? PresenceService.stop() : PresenceService.start();
+
+      if (role == 'admin') {
+        PresenceService.stop();
+      } else {
+        PresenceService.start();
+      }
     }
+
     notifyListeners();
   }
 }
 
 final authNotifier = AuthNotifier();
 
-// Temporary page until actual pages are created
+// ---------------------------------------------------------------
+// TEMPORARY PAGE
+// ---------------------------------------------------------------
+
 class FuturePage extends StatelessWidget {
   final String title;
 
@@ -96,36 +112,47 @@ class FuturePage extends StatelessWidget {
   }
 }
 
-// All app routes
+// ---------------------------------------------------------------
+// APP ROUTER
+// ---------------------------------------------------------------
+
 final router = GoRouter(
   refreshListenable: authNotifier,
 
-  // 🚦 Admin <-> User separation yahin hota hai
   redirect: (context, state) {
     final path = state.matchedLocation;
-    final loggedIn = Supabase.instance.client.auth.currentUser != null;
+
+    final loggedIn =
+        Supabase.instance.client.auth.currentUser != null;
+
     final role = authNotifier.role;
 
-    final isAdminArea = path.startsWith('/admin') && path != '/admin-login';
+    final isAdminArea =
+        path.startsWith('/admin') && path != '/admin-login';
 
-    // Logged out: admin area band, baaki public
+    // Logged out
     if (!loggedIn) {
       return isAdminArea ? '/admin-login' : null;
     }
 
-    // Logged in but role abhi load ho raha hai
+    // Role loading
     if (role == null) {
       return path == '/loading' ? null : '/loading';
     }
 
-    // ADMIN: sirf /admin aur /settings/* allowed, baaki sab -> /admin
+    // Admin access
     if (role == 'admin') {
-      if (isAdminArea || path.startsWith('/settings')) return null;
+      if (isAdminArea || path.startsWith('/settings')) {
+        return null;
+      }
+
       return '/admin';
     }
 
-    // NORMAL USER: admin area / admin-login / loading -> /home
-    if (isAdminArea || path == '/admin-login' || path == '/loading') {
+    // Normal user access
+    if (isAdminArea ||
+        path == '/admin-login' ||
+        path == '/loading') {
       return '/home';
     }
 
@@ -134,7 +161,7 @@ final router = GoRouter(
 
   routes: [
 
-    // Landing page
+    // Landing
     GoRoute(
       path: '/',
       builder: (context, state) => const LandingPg(),
@@ -184,108 +211,122 @@ final router = GoRouter(
       builder: (context, state) => const TryOnEntryPage(),
     ),
 
-    // Planner schedule page
+    // Planner schedule
     GoRoute(
-      path: '/planner',
-      builder: (context, state) => const PlannerSchedulePg(),
+    path: '/planner',
+    builder: (context, state) {
+      final schedule = state.extra as Map<DateTime, String>? ?? {};
+
+      return PlannerSchedulePg(initialSchedule: schedule);
+      },
     ),
 
     // Loading flow
     GoRoute(
       path: '/loading-flow',
       builder: (context, state) {
-        final schedule =
-            state.extra as Map<DateTime, String>? ?? {};
+        final schedule = state.extra as Map<DateTime, String>? ?? {};
 
-        return LoadingFlowPg(schedule: schedule);
-      },
-    ),
+      return LoadingFlowPg(schedule: schedule);
+    },
+  ),
 
-    // Generated outfits page
+    // Generated outfits
     GoRoute(
-      path: '/planner-outfits',
-      builder: (context, state) {
-        final schedule =
-            state.extra as Map<DateTime, String>? ?? {};
+  path: '/planner-outfits',
+  builder: (context, state) {
+    final schedule = state.extra as Map<DateTime, String>? ?? {};
 
-        return PlannerPg(schedule: schedule);
-      },
-    ),
+    return PlannerPg(schedule: schedule);
+  },
+),
 
     // Saved Looks
     GoRoute(
       path: '/saved-looks',
-      builder: (context, state) =>
-          const SavedLooksPg(),
+      builder: (context, state) => const SavedLooksPg(),
     ),
 
     // Settings
     GoRoute(
       path: '/settings',
-      builder: (context, state) =>
-          const SettingsPg(),
+      builder: (context, state) => const SettingsPg(),
     ),
 
-    // changing password
-    GoRoute(path: '/settings/change-password',
-    builder: (context, state) => const ChangePasswordPg()),
+    // Change password
+    GoRoute(
+      path: '/settings/change-password',
+      builder: (context, state) => const ChangePasswordPg(),
+    ),
 
-    // forgot password
-    GoRoute(path: '/settings/forgot-password',
-     builder: (context, state) => const ForgotPasswordPg()),
+    // Forgot password
+    GoRoute(
+      path: '/settings/forgot-password',
+      builder: (context, state) => const ForgotPasswordPg(),
+    ),
 
-    //forgot pass -login
-    GoRoute(path: '/forgot-password',
-     builder: (context, state) => const ForgotPasswordPg(standalone: true)),
+    // Forgot password from login
+    GoRoute(
+      path: '/forgot-password',
+      builder: (context, state) =>
+          const ForgotPasswordPg(standalone: true),
+    ),
 
     // 2FA
-    GoRoute(path: '/settings/two-factor',
-     builder: (context, state) => const TwoFactorPg()),
-
-    // managing data
-    GoRoute(path: '/settings/manage-data',
-     builder: (context, state) => const ManageDataPg()),
-
-    // FAQs
-    GoRoute(path: '/settings/faqs',
-    builder: (context, state) => const FaqsPg()),
-
-    // contact us
-    GoRoute(path: '/settings/contact',
-    builder: (context, state) => const ContactSupportPg()),
-
-    // report problem
-    GoRoute(path: '/settings/report',
-    builder: (context, state) => const ReportProblemPg()),
-
-    // Wardrobe entry
     GoRoute(
-      path: '/wardrobe',
-      builder: (context, state) =>
-          const WardrobeEntryPage(),
+      path: '/settings/two-factor',
+      builder: (context, state) => const TwoFactorPg(),
     ),
 
-    // Wardrobe view
+    // Manage data
     GoRoute(
-      path: '/wardrobe-view',
-      builder: (context, state) =>
-          const WardrobePage(),
+      path: '/settings/manage-data',
+      builder: (context, state) => const ManageDataPg(),
+    ),
+
+    // FAQs
+    GoRoute(
+      path: '/settings/faqs',
+      builder: (context, state) => const FaqsPg(),
+    ),
+
+    // Contact support
+    GoRoute(
+      path: '/settings/contact',
+      builder: (context, state) => const ContactSupportPg(),
+    ),
+
+    // Report problem
+    GoRoute(
+      path: '/settings/report',
+      builder: (context, state) => const ReportProblemPg(),
+    ),
+
+    // Wardrobe entry - Add Item
+    GoRoute(
+      path: '/wardrobe',
+      builder: (context, state) => const AddItemPage(),
+    ),
+
+    // Actual Wardrobe View
+    GoRoute(
+    path: '/wardrobe-view',
+    builder: (context, state) => const WardrobePage(),
     ),
 
     // Add Item
     GoRoute(
       path: '/add-item',
-      builder: (context, state) =>
-          const AddItemPage(),
+      builder: (context, state) => const AddItemPage(),
     ),
 
-    // ---------------- NEW: ADMIN + LOADING ----------------
-
-    // Role load hote waqt spinner
+    // Role loading
     GoRoute(
       path: '/loading',
       builder: (context, state) => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+        body: Center(
+          child: CircularProgressIndicator(),
+        ),
       ),
     ),
 
@@ -294,11 +335,15 @@ final router = GoRouter(
       path: '/admin-login',
       builder: (context, state) => const AdminLoginPg(),
     ),
+
+    // About
     GoRoute(
       path: '/about',
-      builder: (context, state) => const FuturePage(title: 'About Us'),
+      builder: (context, state) =>
+          const FuturePage(title: 'About Us'),
     ),
-    // Admin panel (sidebar + dashboard/users/feedbacks/support/settings)
+
+    // Admin panel
     GoRoute(
       path: '/admin',
       builder: (context, state) => const AdminShell(),

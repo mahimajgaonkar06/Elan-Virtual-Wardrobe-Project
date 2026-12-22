@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:elan/theme/app_colors.dart';
@@ -10,12 +11,19 @@ const List<String> _months = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
+
 const List<String> _weekdays = [
-  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
+  'Monday', 'Tuesday', 'Wednesday', 'Thursday',
+  'Friday', 'Saturday', 'Sunday',
 ];
 
 class PlannerSchedulePg extends StatefulWidget {
-  const PlannerSchedulePg({super.key});
+  final Map<DateTime, String> initialSchedule;
+
+  const PlannerSchedulePg({
+    super.key,
+    this.initialSchedule = const {},
+  });
 
   @override
   State<PlannerSchedulePg> createState() => _PlannerSchedulePgState();
@@ -23,29 +31,49 @@ class PlannerSchedulePg extends StatefulWidget {
 
 class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
   late DateTime startDate;
+
   final List<TextEditingController> controllers =
       List.generate(7, (_) => TextEditingController());
+
+  bool get isEditing => widget.initialSchedule.isNotEmpty;
 
   @override
   void initState() {
     super.initState();
+
     final now = DateTime.now();
     startDate = DateTime(now.year, now.month, now.day);
+
+    if (widget.initialSchedule.isNotEmpty) {
+      final dates = widget.initialSchedule.keys.toList()..sort();
+      startDate = DateTime(dates.first.year, dates.first.month, dates.first.day);
+
+      for (int i = 0; i < 7; i++) {
+        final date = dateAt(i);
+        controllers[i].text = widget.initialSchedule.entries
+            .where((entry) =>
+                entry.key.year == date.year &&
+                entry.key.month == date.month &&
+                entry.key.day == date.day)
+            .map((entry) => entry.value)
+            .firstOrNull ?? '';
+      }
+    }
   }
 
   @override
   void dispose() {
-    for (final c in controllers) {
-      c.dispose();
+    for (final controller in controllers) {
+      controller.dispose();
     }
     super.dispose();
   }
 
   DateTime dateAt(int i) => startDate.add(Duration(days: i));
 
-  String label(DateTime d) =>
-      '${d.day.toString().padLeft(2, '0')}-${_months[d.month - 1]} '
-      '(${_weekdays[d.weekday - 1]})';
+  String label(DateTime date) =>
+      '${date.day.toString().padLeft(2, '0')}-${_months[date.month - 1]} '
+      '(${_weekdays[date.weekday - 1]})';
 
   Future<void> pickStartDate() async {
     final picked = await showDatePicker(
@@ -54,22 +82,48 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
       firstDate: DateTime.now().subtract(const Duration(days: 1)),
       lastDate: DateTime.now().add(const Duration(days: 365)),
     );
-    if (picked != null) {
-      setState(() => startDate = DateTime(picked.year, picked.month, picked.day));
+
+    if (picked == null) return;
+
+    final newStart = DateTime(picked.year, picked.month, picked.day);
+
+    // Preserve existing event text when the start date changes.
+    final oldEntries = <DateTime, String>{};
+    for (int i = 0; i < 7; i++) {
+      final text = controllers[i].text.trim();
+      if (text.isNotEmpty) oldEntries[dateAt(i)] = text;
     }
+
+    setState(() {
+      startDate = newStart;
+
+      for (int i = 0; i < 7; i++) {
+        final date = dateAt(i);
+        controllers[i].text = oldEntries.entries
+                .where((entry) =>
+                    entry.key.year == date.year &&
+                    entry.key.month == date.month &&
+                    entry.key.day == date.day)
+                .map((entry) => entry.value)
+                .firstOrNull ??
+            '';
+      }
+    });
   }
 
   void save() {
-    // Sirf wahi din jinka schedule likha hai
     final Map<DateTime, String> schedule = {};
+
     for (int i = 0; i < 7; i++) {
       final text = controllers[i].text.trim();
-      if (text.isNotEmpty) schedule[dateAt(i)] = text;
+      if (text.isNotEmpty) {
+        schedule[dateAt(i)] = text;
+      }
     }
 
     if (schedule.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Kam se kam ek din ka schedule daalo')),
+        const SnackBar(content: Text('Add at least one event')),
       );
       return;
     }
@@ -86,28 +140,25 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
           const ElanSidebar(selectedIndex: 3),
           Expanded(
             child: Container(
-              width: double.infinity,
-              height: double.infinity,
               color: Appcolors.beige,
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(24),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 560),
+                    constraints: const BoxConstraints(maxWidth: 650),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Plan your week',
-                          style: TextStyle(
-                            fontSize: 20,
+                        Text(
+                          isEditing ? 'Change your schedule' : 'Plan your week',
+                          style: const TextStyle(
+                            fontFamily: 'Gelasio',
+                            fontSize: 22,
                             fontStyle: FontStyle.italic,
-                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 18),
 
-                        // Start date
                         InkWell(
                           onTap: pickStartDate,
                           child: Container(
@@ -121,35 +172,38 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
                                 const Icon(Icons.calendar_month,
                                     color: Appcolors.maroon),
                                 const SizedBox(width: 10),
-                                Text('Start date: ${label(startDate)}'),
-                                const Spacer(),
-                                const Text('change',
-                                    style: TextStyle(
-                                        fontSize: 12,
-                                        decoration: TextDecoration.underline)),
+                                Expanded(child: Text('Start date: ${label(startDate)}')),
+                                const Text(
+                                  'change',
+                                  style: TextStyle(
+                                    decoration: TextDecoration.underline,
+                                    fontSize: 12,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 18),
 
-                        // 7 rows
                         for (int i = 0; i < 7; i++)
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.only(bottom: 12),
                             child: Row(
                               children: [
                                 SizedBox(
                                   width: 170,
-                                  child: Text(label(dateAt(i)),
-                                      style: const TextStyle(fontSize: 13)),
+                                  child: Text(
+                                    label(dateAt(i)),
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
                                 ),
                                 Expanded(
                                   child: TextField(
                                     controller: controllers[i],
                                     decoration: InputDecoration(
                                       hintText: 'e.g. College, Date night, Wedding',
-                                      hintStyle: const TextStyle(fontSize: 12),
+                                      hintStyle: const TextStyle(fontSize: 11),
                                       isDense: true,
                                       filled: true,
                                       fillColor: _fieldColor,
@@ -172,9 +226,14 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
                               backgroundColor: Appcolors.maroon,
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 32, vertical: 14),
+                                horizontal: 32,
+                                vertical: 14,
+                              ),
                             ),
-                            child: const Text('Generate Outfits'),
+                            child: const Text(
+                              'Generate Outfits',
+                              style: TextStyle(fontFamily: 'Gelasio'),
+                            ),
                           ),
                         ),
                       ],
@@ -188,4 +247,7 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
       ),
     );
   }
+}
+extension FirstOrNullExtension<T> on Iterable<T> {
+  T? get firstOrNull => isEmpty ? null : first;
 }

@@ -1,7 +1,7 @@
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:elan/theme/app_colors.dart';
+import 'package:elan/pages/sidebar_pg.dart';
 
 class PalettePage extends StatelessWidget {
   final String gender;
@@ -139,40 +139,8 @@ class PalettePage extends StatelessWidget {
       backgroundColor: Appcolors.beige,
       body: Row(
         children: [
-          Container(
-            width: 165,
-            color: Appcolors.maroon,
-            child: Column(
-              children: [
-                const SizedBox(height: 8),
-
-                const Text(
-                  'Élan',
-                  style: TextStyle(
-                    fontFamily: 'Island Moments',
-                    fontSize: 43,
-                    color: Colors.white,
-                  ),
-                ),
-
-                const SizedBox(height: 25),
-
-                _sideButton(context, 'Home', Icons.home, '/home'),
-                _sideButton(context, 'Wardrobe', Icons.checkroom, '/wardrobe'),
-                _sideButton(context, 'Try-On', Icons.person, '/try-on'),
-                _sideButton(context, 'Planner', Icons.calendar_month, '/planner'),
-                _sideButton(context, 'Saved Looks', Icons.favorite, '/saved-looks'),
-                _sideButton(context, 'Profile', Icons.person_outline, '/profile'),
-                _sideButton(context, 'Settings', Icons.settings, '/settings'),
-
-                const Spacer(),
-
-                _sideButton(context, 'Log-Out', Icons.logout, '/login'),
-
-                const SizedBox(height: 20),
-              ],
-            ),
-          ),
+          // LEFT SIDEBAR (shared) - Palette Profile ke under hai, isliye Profile = 5
+          const ElanSidebar(selectedIndex: 5),
 
           Expanded(
             child: SingleChildScrollView(
@@ -295,7 +263,7 @@ class PalettePage extends StatelessWidget {
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 30,
-                        vertical: 13,
+                        vertical: 17,
                       ),
                     ),
                     child: const Text('Explore My Wardrobe →'),
@@ -307,44 +275,6 @@ class PalettePage extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _sideButton(
-    BuildContext context,
-    String title,
-    IconData icon,
-    String route,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 9,
-        vertical: 5,
-      ),
-      child: SizedBox(
-        width: double.infinity,
-        height: 34,
-        child: TextButton.icon(
-          onPressed: () => context.go(route),
-          icon: Icon(
-            icon,
-            size: 15,
-            color: Appcolors.maroon,
-          ),
-          label: Text(
-            title,
-            style: const TextStyle(
-              fontSize: 11,
-              color: Appcolors.maroon,
-            ),
-          ),
-          style: TextButton.styleFrom(
-            backgroundColor: Appcolors.beige,
-            alignment: Alignment.centerLeft,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-          ),
-        ),
       ),
     );
   }
@@ -379,7 +309,7 @@ class PalettePage extends StatelessWidget {
                   title,
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
-                    fontSize: 13,
+                    fontSize: 17,
                   ),
                 ),
 

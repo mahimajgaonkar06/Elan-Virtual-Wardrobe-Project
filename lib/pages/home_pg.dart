@@ -2,7 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:elan/theme/app_colors.dart';
-import 'package:elan/data/wardrobe_store.dart';
+
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
@@ -25,35 +25,12 @@ class HomePage extends StatelessWidget {
               child: Row(
                 children: [
                   _navItem(context, 'Home', '/home'),
-                  _navItem(context, 'About Us', '/about'),
+                  
                   _navItem(context, 'Wardrobe', '/wardrobe'),
-                  AnimatedBuilder(
-                    animation: WardrobeStore.instance,
-                    builder: (context, child) {
-                      final empty = WardrobeStore.instance.isEmpty;
-                      return TextButton(
-                        onPressed: empty ? null : () => context.go('/try-on'),
-                        child: Text('Try-On',
-                            style: TextStyle(
-                                color: empty ? Colors.white38 : Colors.white,
-                                fontFamily: 'Gelasio',
-                                fontSize: 13)),
-                      );
-                    },
-                  ),
+                  
                   _navItem(context, 'Profile', '/profile'),
 
                   const Spacer(),
-
-                  // LOGO (currently commented out)
-                  // const Text(
-                  //   'Élan',
-                  //   style: TextStyle(
-                  //     fontFamily: 'Island Moments',
-                  //     fontSize: 42,
-                  //     color: Colors.white,
-                  //   ),
-                  // ),
                 ],
               ),
             ),
@@ -98,7 +75,7 @@ class HomePage extends StatelessWidget {
                     left: 20,
                     bottom: 20,
                     child: ElevatedButton(
-                      onPressed: () {},
+                      onPressed: () => context.go('/profile'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Appcolors.buttonBeige,
                         foregroundColor: Appcolors.maroon,
@@ -152,7 +129,7 @@ class HomePage extends StatelessWidget {
 
                   _featureCard(
                     'Build Your Wardrobe',
-                    'Upload your clothes and accessories. él​an organizes them by category and color for easy access.',
+                    'Upload your clothes and accessories. élan organizes them by category and color for easy access.',
                     'Build',
                     () => context.go('/wardrobe'),
                   ),
@@ -327,23 +304,35 @@ class HomePage extends StatelessWidget {
 
   // REUSABLE NAVBAR BUTTON
   Widget _navItem(
-    BuildContext context,
-    String title,
-    String route,
-  ) {
-    return TextButton(
+  BuildContext context,
+  String title,
+  String route, {
+  bool active = false,
+}) {
+  return Container(
+    margin: const EdgeInsets.only(right: 4),
+    decoration: BoxDecoration(
+      border: Border(
+        bottom: BorderSide(
+          color: active ? Colors.white : Colors.transparent,
+          width: 2,
+        ),
+      ),
+    ),
+    child: TextButton(
       onPressed: () => context.go(route),
-
       child: Text(
         title,
-        style: const TextStyle(
+        style: TextStyle(
           color: Colors.white,
           fontFamily: 'Gelasio',
           fontSize: 13,
+          fontWeight: active ? FontWeight.bold : FontWeight.normal,
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 
   // REUSABLE FEATURE CARDS
   Widget _featureCard(

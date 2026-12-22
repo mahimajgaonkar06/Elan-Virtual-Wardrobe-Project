@@ -37,7 +37,7 @@ class _AdminFeedbacksState extends State<AdminFeedbacks> {
               child: Container(
                 decoration: BoxDecoration(color: AC.card, borderRadius: BorderRadius.circular(12)),
                 child: shown.isEmpty
-                    ? const Center(child: Text('Abhi kuch nahi aaya 🙂'))
+                    ? const Center(child: Text('Nothing yet!'))
                     : ListView.separated(
                         padding: const EdgeInsets.all(10),
                         itemCount: shown.length,

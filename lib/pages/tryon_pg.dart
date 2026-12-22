@@ -1,22 +1,14 @@
+
 import 'package:flutter/material.dart';
 import 'package:elan/theme/app_colors.dart';
 import 'package:elan/data/wardrobe_store.dart';
 import 'package:elan/models/clothing_item.dart';
-import 'package:elan/widgets/wardrobe_sidebar.dart';
+import 'package:elan/widgets/elan_page_shell.dart';
 import 'rating_pg.dart';
 
-// DEMO: category ke hisaab se ready-made image. '' = black outfit.
-
-const demoLooks = {
-  '': 'assets/tryon/look_base.png',
-  'Dress': 'assets/tryon/look_dress.png',
-  'Dress+Footwear': 'assets/tryon/look_dress_heels.png',
-};
-
-// Dono pages isi list mein save karte hain
+// Saved outfit IDs (temporary until database integration).
 final List<List<String>> savedLooks = [];
 
-// Route isi page ko kholega: wardrobe khali hai toh Try-On band
 class TryOnEntryPage extends StatelessWidget {
   const TryOnEntryPage({super.key});
 
@@ -25,18 +17,16 @@ class TryOnEntryPage extends StatelessWidget {
     return AnimatedBuilder(
       animation: WardrobeStore.instance,
       builder: (context, child) {
-        if (!WardrobeStore.instance.isEmpty) return const TryOnPage();
-        return const Scaffold(
-          backgroundColor: Appcolors.beige,
-          body: Row(
-            children: [
-              WardrobeSidebar(),
-              Expanded(
-                child: Center(
-                  child: Text('Pehle wardrobe mein kuch add karo'),
-                ),
-              ),
-            ],
+        if (!WardrobeStore.instance.isEmpty) {
+          return const TryOnPage();
+        }
+
+        return const ElanPageShell(
+          title: 'Virtual Try On',
+          sidebarIndex: 2,
+          scrollable: false,
+          child: Center(
+            child: Text('Add items in Wardrobe to activate Try On'),
           ),
         );
       },
@@ -52,210 +42,345 @@ class TryOnPage extends StatefulWidget {
 }
 
 class _TryOnPageState extends State<TryOnPage> {
-  // Model ne abhi kya pehna hai: har category ka max ek item
+  // One selected item per category.
   final Map<String, ClothingItem> worn = {};
-  // Right side panel mein kaunsi category khuli hai (null = band)
+
+  // Currently opened category panel.
   String? openPanel;
 
-  String lookKey(Map<String, ClothingItem> outfit) =>
-      (outfit.keys.toList()..sort()).join('+');
+  // Available categories.
+  final List<String> categories = [
+    'Top',
+    'Bottom',
+    'Dress',
+    'Jacket',
+    'Footwear',
+    'Bag',
+    'Accessories',
+  ];
 
+  // Get wardrobe items for selected categories.
+  List<ClothingItem> itemsOf(List<String> cats) {
+    return WardrobeStore.instance.items
+        .where((item) => cats.contains(item.category))
+        .toList();
+  }
+
+  // Show messages.
+  void message(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
+    );
+  }
+
+  // Select or remove clothing.
   void select(ClothingItem item) {
-    // Pehle copy par try karo, image ho tabhi screen badlo
-    final next = Map.of(worn);
-    if (next[item.category]?.id == item.id) {
-      next.remove(item.category); // dobara tap = utaar do
-    } else {
-      // Dress ke saath alag top/bottom nahi pehen sakte
-      if (item.category == 'Dress') {
-        next.remove('Top');
-        next.remove('Bottom');
-      }
-      if (item.category == 'Top' || item.category == 'Bottom') {
-        next.remove('Dress');
-      }
-      next[item.category] = item;
-    }
-    if (!demoLooks.containsKey(lookKey(next))) {
-      message('Yeh look demo mein abhi nahi hai');
-      return;
-    }
     setState(() {
-      worn
-        ..clear()
-        ..addAll(next);
+      if (worn[item.category]?.id == item.id) {
+        worn.remove(item.category);
+      } else {
+        // A dress cannot be combined with separate top and bottom.
+        if (item.category == 'Dress') {
+          worn.remove('Top');
+          worn.remove('Bottom');
+        }
+
+        if (item.category == 'Top' ||
+            item.category == 'Bottom') {
+          worn.remove('Dress');
+        }
+
+        worn[item.category] = item;
+      }
     });
   }
 
-  // Yahan data seedha WardrobeStore se aata hai
-  List<ClothingItem> itemsOf(List<String> cats) => WardrobeStore.instance.items
-      .where((i) => cats.contains(i.category))
-      .toList();
+  // Selected outfit thumbnails.
+  Widget selectedOutfit() {
+    if (worn.isEmpty) {
+      return const Center(
+        child: Text(
+          'Select clothes to create your outfit',
+          style: TextStyle(color: Colors.black54),
+        ),
+      );
+    }
 
-  void message(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Appcolors.beige,
-      body: Row(
+    return SingleChildScrollView(
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 12,
+        runSpacing: 12,
         children: [
-          const WardrobeSidebar(),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Virtual Try On',
-                      style: TextStyle(fontSize: 22, fontFamily: 'Georgia')),
-                  const SizedBox(height: 16),
-                  carousel(itemsOf(['Top', 'Dress', 'Jacket'])),
-                  const Divider(height: 24),
-                  Wrap(
-                    spacing: 12,
-                    children: [
-                      chip('Purse', Icons.shopping_bag, 'Bag'),
-                      chip('Jewellery', Icons.diamond, 'Accessories'),
-                      chip('Shoes', Icons.ice_skating, 'Footwear'),
-                    ],
-                  ),
-                  // Expanded: bachi hui height model ko milti hai
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Expanded(child: model()),
-                        if (openPanel != null) sidePanel(),
-                      ],
+          for (final item in worn.values)
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 100,
+                  height: 105,
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Appcolors.button2,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Appcolors.maroon,
+                      width: 1.5,
                     ),
                   ),
-                  carousel(itemsOf(['Bottom'])),
-                  const SizedBox(height: 12),
-                  actions(),
-                ],
-              ),
+                  child: Image.memory(
+                    item.image,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  item.category,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
             ),
-          ),
         ],
       ),
     );
   }
 
-  // AnimatedSwitcher: key badalte hi purani image se nayi par animation
+  // Main preview area.
+  // Shows actual selected wardrobe images instead of fake demo looks.
   Widget model() {
-    final path = demoLooks[lookKey(worn)]!;
-    return ClipRect(
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: Appcolors.button2.withOpacity(0.35),
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 450),
-        transitionBuilder: (child, animation) => SlideTransition(
-          position: Tween(begin: const Offset(0.25, 0), end: Offset.zero)
-              .animate(animation),
-          child: FadeTransition(opacity: animation, child: child),
-        ),
-        child: SizedBox.expand(
-          key: ValueKey(path),
-          child: picture(path, Icons.person),
-        ),
+        duration: const Duration(milliseconds: 350),
+        child: worn.isEmpty
+            ? const Center(
+                key: ValueKey('empty'),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.checkroom,
+                      size: 90,
+                      color: Appcolors.maroon,
+                    ),
+                    SizedBox(height: 12),
+                    Text('Your outfit will appear here'),
+                  ],
+                ),
+              )
+            : Center(
+                key: ValueKey(
+                  worn.values.map((item) => item.id).join(),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: SingleChildScrollView(
+                    child: selectedOutfit(),
+                  ),
+                ),
+              ),
       ),
     );
   }
 
-  // Image na mile toh app crash ke bajay icon dikhata hai
-  Widget picture(String path, IconData? fallback) {
-    return Image.asset(
-      path,
-      fit: BoxFit.contain,
-      errorBuilder: (_, __, ___) => fallback == null
-          ? const SizedBox()
-          : Icon(fallback, size: 120, color: Appcolors.button2),
-    );
-  }
-
+  // Individual clothing tile.
   Widget tile(ClothingItem item) {
     final selected = worn[item.category]?.id == item.id;
+
     return GestureDetector(
       onTap: () => select(item),
       child: Container(
-        width: 80,
-        height: 90,
-        margin: const EdgeInsets.all(6),
+        width: 82,
+        height: 92,
+        margin: const EdgeInsets.all(5),
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
           color: Appcolors.button2,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-              width: 2, color: selected ? Appcolors.maroon : Colors.transparent),
+            width: 2,
+            color: selected
+                ? Appcolors.maroon
+                : Colors.transparent,
+          ),
         ),
-        child: Image.memory(item.image, fit: BoxFit.contain),
+        child: Image.memory(
+          item.image,
+          fit: BoxFit.contain,
+        ),
       ),
     );
   }
 
-  // Horizontal scroll, taaki zyada kapde hone par overflow na ho
+  // Horizontal clothing carousel.
   Widget carousel(List<ClothingItem> items) {
     return SizedBox(
-      height: 102,
+      height: 105,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        children: [for (final i in items) tile(i)],
+        children: [
+          for (final item in items) tile(item),
+        ],
       ),
     );
   }
 
+  // Side panel for additional categories.
   Widget sidePanel() {
-    return SizedBox(
-      width: 92,
+    final panelItems = itemsOf([openPanel!]);
+
+    return Container(
+      width: 100,
+      margin: const EdgeInsets.only(left: 8),
+      decoration: BoxDecoration(
+        color: Colors.white24,
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: ListView(
-        children: [for (final i in itemsOf([openPanel!])) tile(i)],
+        children: [
+          for (final item in panelItems) tile(item),
+          if (panelItems.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(8),
+              child: Text(
+                'No items found',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11),
+              ),
+            ),
+        ],
       ),
     );
   }
 
-  Widget chip(String label, IconData icon, String c) {
-    final active = openPanel == c;
+  // Category button.
+  Widget chip(String label, IconData icon, String category) {
+    final active = openPanel == category;
+
     return ElevatedButton.icon(
-      onPressed: () => setState(() => openPanel = active ? null : c),
+      onPressed: () {
+        setState(() {
+          openPanel = active ? null : category;
+        });
+      },
       icon: Icon(icon, size: 16),
       label: Text(label),
       style: ElevatedButton.styleFrom(
-        backgroundColor: active ? Appcolors.maroon : Appcolors.button2,
+        backgroundColor:
+            active ? Appcolors.maroon : Appcolors.button2,
         foregroundColor: Colors.white,
       ),
     );
   }
 
-  // Figma screen 1 jaisa: kuch select nahi toh buttons hidden
+  // Save and rating buttons.
   Widget actions() {
-    if (worn.isEmpty) return const SizedBox(height: 40);
+    if (worn.isEmpty) {
+      return const SizedBox(height: 40);
+    }
+
     final style = ElevatedButton.styleFrom(
-        backgroundColor: Appcolors.maroon, foregroundColor: Colors.white);
+      backgroundColor: Appcolors.maroon,
+      foregroundColor: Colors.white,
+    );
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         ElevatedButton(
           style: style,
           onPressed: () {
-            savedLooks.add(worn.values.map((i) => i.id).toList());
-            message('Look saved');
+            final ids = worn.values.map((item) => item.id).toList();
+
+            savedLooks.add(ids);
+
+            message('Look saved successfully');
           },
           child: const Text('Save this Look'),
         ),
         ElevatedButton(
           style: style,
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => RatingPage(
-                lookImage: demoLooks[lookKey(worn)]!,
-                items: worn.values.toList(),
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => RatingPage(
+                  lookImage: '',
+                  items: worn.values.toList(),
+                ),
               ),
-            ),
-          ),
+            );
+          },
           child: const Text('Get Rating'),
         ),
       ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Rebuild when wardrobe data changes.
+    return AnimatedBuilder(
+      animation: WardrobeStore.instance,
+      builder: (context, child) {
+        return ElanPageShell(
+          title: 'Virtual Try On',
+          sidebarIndex: 2,
+          scrollable: false,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                carousel(itemsOf(['Top', 'Dress', 'Jacket'])),
+
+                const Divider(height: 24),
+
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    chip(
+                      'Purse',
+                      Icons.shopping_bag,
+                      'Bag',
+                    ),
+                    chip(
+                      'Jewellery',
+                      Icons.diamond,
+                      'Accessories',
+                    ),
+                    chip(
+                      'Shoes',
+                      Icons.ice_skating,
+                      'Footwear',
+                    ),
+                  ],
+                ),
+
+                Expanded(
+                  child: Row(
+                    children: [
+                      Expanded(child: model()),
+                      if (openPanel != null) sidePanel(),
+                    ],
+                  ),
+                ),
+
+                carousel(itemsOf(['Bottom'])),
+
+                const SizedBox(height: 12),
+
+                actions(),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

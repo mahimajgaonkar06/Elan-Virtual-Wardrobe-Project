@@ -1,41 +1,61 @@
+
 import 'package:flutter/foundation.dart';
+import 'package:elan/models/clothing_item.dart';
 
 class SavedLook {
-  final String imagePath; // unique id bhi yahi hai
-  final String label; // e.g. "06-December"
-  const SavedLook({required this.imagePath, this.label = ''});
+  final List<ClothingItem> items;
+  final String label;
+
+  SavedLook({
+    required List<ClothingItem> items,
+    this.label = '',
+  }) : items = List.unmodifiable(items);
+
+  String get id {
+    final ids = items.map((item) => item.id).toList()..sort();
+    return ids.join('_');
+  }
 }
 
-// Poori app mai saved looks ka ek hi store (WardrobeStore jaisa)
 class SavedLooksStore extends ChangeNotifier {
   SavedLooksStore._();
+
   static final SavedLooksStore instance = SavedLooksStore._();
 
   final List<SavedLook> _items = [];
 
-  // "Don't ask again" checkbox ka status
   bool askBeforeRemove = true;
 
   List<SavedLook> get items => List.unmodifiable(_items);
+
   bool get isEmpty => _items.isEmpty;
 
-  bool contains(String imagePath) =>
-      _items.any((e) => e.imagePath == imagePath);
+  bool contains(String id) => _items.any((look) => look.id == id);
 
-  void add(String imagePath, {String label = ''}) {
-    if (contains(imagePath)) return;
-    _items.add(SavedLook(imagePath: imagePath, label: label));
+  void add(List<ClothingItem> items, {String label = ''}) {
+    if (items.isEmpty) return;
+
+    final look = SavedLook(items: items, label: label);
+
+    if (contains(look.id)) return;
+
+    _items.add(look);
     notifyListeners();
   }
 
-  void remove(String imagePath) {
-    _items.removeWhere((e) => e.imagePath == imagePath);
+  void remove(String id) {
+    _items.removeWhere((look) => look.id == id);
     notifyListeners();
   }
 
-  // Planner ka heart button: saved hai to hata do, nahi to add
-  void toggle(String imagePath, {String label = ''}) {
-    contains(imagePath) ? remove(imagePath) : add(imagePath, label: label);
+  void toggle(List<ClothingItem> items, {String label = ''}) {
+    final look = SavedLook(items: items, label: label);
+
+    if (contains(look.id)) {
+      remove(look.id);
+    } else {
+      add(items, label: label);
+    }
   }
 
   void clear() {

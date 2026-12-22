@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:elan/theme/app_colors.dart';
 import 'package:elan/pages/sidebar_pg.dart';
+import 'package:elan/app_router.dart' show authNotifier;
 
 // Sidebar index: Home 0, Wardrobe 1, Try-On 2, Planner 3,
 // Saved Looks 4, Profile 5, Settings 6
@@ -29,11 +30,15 @@ class ElanPageShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Admin ke liye user wala (light) sidebar nahi dikhana.
+    // Admin ka apna dark sidebar AdminShell mein already hai.
+    final isAdmin = authNotifier.role == 'admin';
+
     return Scaffold(
       backgroundColor: Appcolors.beige,
       body: Row(
         children: [
-          ElanSidebar(selectedIndex: sidebarIndex),
+          if (!isAdmin) ElanSidebar(selectedIndex: sidebarIndex),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

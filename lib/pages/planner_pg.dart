@@ -1,58 +1,60 @@
 import 'package:flutter/material.dart';
-import 'package:elan/theme/app_colors.dart';
 import 'package:go_router/go_router.dart';
+import 'package:elan/theme/app_colors.dart';
 import 'package:elan/pages/sidebar_pg.dart';
 import 'package:elan/data/saved_looks_store.dart';
+import 'package:elan/data/wardrobe_store.dart';
+import 'package:elan/models/clothing_item.dart';
+import 'package:elan/services/outfit_api.dart';
 
-// ====== Outfit images: assets/outfits/out01.png, out02.png ... ======
-// Kitni images hain woh yahan likh de (out01 se out?? tak)
-const int outfitImageCount = 7;
-// ====================================================================
-
-// Chips / cards ke colours (agar Appcolors mai hain to unse replace kar sakti hai)
-const Color _chipColor = Color(0xFF6B4A4F);
 const Color _cardColor = Color(0xFFD9C6BA);
+const Color _chipColor = Color(0xFF6B4A4F);
 
 const List<String> _months = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-// Ek din ka data
+// Ek din ka plan: event + us event ke liye saari valid outfit combinations.
 class PlanDay {
   final DateTime date;
-  final String event; // user ne us din ka jo schedule likha
-  final String outfitImage;
-  final bool isSaved;
+  final String event;
+
+  // API se aayi saari outfit options (poori wardrobe se).
+  List<List<ClothingItem>> options = [];
+
+  // Abhi kaun si option dikh rahi hai.
+  int index = 0;
+
+  bool loading = true;
+  String? error;
 
   PlanDay({
     required this.date,
     required this.event,
-    required this.outfitImage,
-    this.isSaved = false,
   });
 
-  String get dayLabel => date.day.toString().padLeft(2, '0'); // "06"
-  String get fullLabel => '$dayLabel-${_months[date.month - 1]}'; // "06-December"
+  // Abhi dikhne wali outfit.
+  List<ClothingItem> get outfit =>
+      options.isEmpty ? const [] : options[index];
 
-  PlanDay copyWith({String? outfitImage, bool? isSaved}) => PlanDay(
-        date: date,
-        event: event,
-        outfitImage: outfitImage ?? this.outfitImage,
-        isSaved: isSaved ?? this.isSaved,
-      );
-}
+  String get dayLabel => date.day.toString().padLeft(2, '0');
 
-String _imagePath(int index) {
-  // index 0 -> out01.png, 1 -> out02.png ...
-  final n = (index % outfitImageCount) + 1;
-  return 'assets/outfits/out${n.toString().padLeft(2, '0')}.png';
+  String get fullLabel => '$dayLabel-${_months[date.month - 1]}';
+
+  String get outfitId {
+    final ids = outfit.map((item) => item.id).toList()..sort();
+    return ids.join('_');
+  }
 }
 
 class PlannerPg extends StatefulWidget {
-  // User ne jo dates aur events select kiye the (LoadingFlowPg se aata hai)
   final Map<DateTime, String> schedule;
-  const PlannerPg({super.key, required this.schedule});
+
+  const PlannerPg({
+    super.key,
+    required this.schedule,
+  });
 
   @override
   State<PlannerPg> createState() => _PlannerPgState();
@@ -62,115 +64,158 @@ class _PlannerPgState extends State<PlannerPg> {
   int selected = 0;
   late List<PlanDay> week;
 
+  // Same event ke liye API ek hi baar call hoti hai.
+  final Map<String, Future<List<List<ClothingItem>>>> _cache = {};
+
   @override
   void initState() {
     super.initState();
-    // Dates ko sort karo aur har din ke liye ek outfit lagao.
-    // Backend judne pe yahan API se aaye outfits lagana.
+
     final dates = widget.schedule.keys.toList()..sort();
-    week = List.generate(dates.length, (i) {
+
+    week = dates.map((date) {
       return PlanDay(
-        date: dates[i],
-        event: widget.schedule[dates[i]] ?? '',
-        outfitImage: _imagePath(i),
+        date: date,
+        event: widget.schedule[date] ?? '',
       );
-    });
+    }).toList();
+
+    _generateAll();
   }
 
-  void shuffleOutfit() {
-    // Abhi: random-jaisa next image. Backend aane pe naya outfit API se.
+  String _key(PlanDay day) => day.event.trim().toLowerCase();
+
+  // Saare dino ke liye outfits generate karo.
+  Future<void> _generateAll() async {
+    // Wardrobe Supabase se load hona zaroori hai.
+    await WardrobeStore.instance.ensureLoaded();
+    if (!mounted) return;
+
+    // Same event wale alag dino ko alag outfit se start karne ke liye.
+    final seen = <String, int>{};
+
+    for (final day in week) {
+      final key = _key(day);
+      final occurrence = seen[key] ?? 0;
+      seen[key] = occurrence + 1;
+
+      _loadDay(day, occurrence);
+    }
+  }
+
+  Future<void> _loadDay(PlanDay day, int occurrence) async {
+    final key = _key(day);
+
     setState(() {
-      final d = week[selected];
-      final currentNo = int.tryParse(
-              d.outfitImage.split('out').last.replaceAll('.png', '')) ??
-          1;
-      week[selected] = d.copyWith(outfitImage: _imagePath(currentNo + 2));
+      day.loading = true;
+      day.error = null;
+    });
+
+    try {
+      final options = await (_cache[key] ??= _fetchOptions(day.event));
+      if (!mounted) return;
+
+      setState(() {
+        day.options = options;
+        day.index = options.isEmpty ? 0 : occurrence % options.length;
+        day.loading = false;
+      });
+    } catch (e) {
+      _cache.remove(key); // retry pe dobara call ho
+      if (!mounted) return;
+
+      setState(() {
+        day.error = 'Could not generate outfits. Check your connection.';
+        day.loading = false;
+      });
+    }
+  }
+
+  // Poori wardrobe bhejo, API event ke rules ke hisaab se combinations de.
+  Future<List<List<ClothingItem>>> _fetchOptions(String event) async {
+    final items = WardrobeStore.instance.items;
+    if (items.isEmpty) return [];
+
+    final combos = await OutfitApi.generate(event: event, items: items);
+    final byId = {for (final item in items) item.id: item};
+
+    return combos
+        .map((combo) =>
+            combo.map((id) => byId[id]).whereType<ClothingItem>().toList())
+        .where((combo) => combo.isNotEmpty)
+        .toList();
+  }
+
+  // Shuffle: us event ki saari combinations me se agli dikhao.
+  void shuffleOutfit() {
+    if (week.isEmpty) return;
+
+    final day = week[selected];
+
+    if (day.loading) return;
+
+    if (day.options.length <= 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No more combinations for this event'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      day.index = (day.index + 1) % day.options.length;
     });
   }
 
   void toggleSave() {
-    final d = week[selected];
-    final store = SavedLooksStore.instance;
-    final wasSaved = store.contains(d.outfitImage);
-    store.toggle(d.outfitImage, label: d.fullLabel);
-    setState(() {});
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(
-        wasSaved ? 'Removed from Saved Looks' : 'Added to Saved Looks',
-        style: const TextStyle(fontFamily: 'Gelasio'),
-      ),
-      backgroundColor: Appcolors.maroon,
-      duration: const Duration(seconds: 1),
-    ));
-  }
+    final day = week[selected];
 
-  @override
-  Widget build(BuildContext context) {
-    // Agar schedule khaali hai
-    if (week.isEmpty) {
-      return Scaffold(
-        backgroundColor: Appcolors.beige,
-        body: Row(
-          children: const [
-            ElanSidebar(selectedIndex: 3),
-            Expanded(
-              child: ColoredBox(
-                color: Appcolors.beige,
-                child: Center(child: Text('No schedule found')),
-              ),
-            ),
-          ],
-        ),
+    if (day.outfit.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No outfit available to save')),
       );
+      return;
     }
 
-    final current = week[selected];
+    final store = SavedLooksStore.instance;
+    final wasSaved = store.contains(day.outfitId);
 
-    return Scaffold(
-      backgroundColor: Appcolors.beige,
-      body: Row(
-        children: [
-          const ElanSidebar(selectedIndex: 3),
-          Expanded(
-            child: Container(
-              color: Appcolors.beige,
-              child: Column(
-                children: [
-                  _header(),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        children: [
-                          const Text(
-                            'Your Outfits for this week',
-                            style: TextStyle(
-                              fontFamily: 'Gelasio',
-                              fontSize: 18,
-                              fontStyle: FontStyle.italic,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          _dateChips(),
-                          const SizedBox(height: 24),
-                          _outfitSection(current),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+    store.toggle(day.outfit, label: day.fullLabel);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          wasSaved ? 'Removed from Saved Looks' : 'Added to Saved Looks',
+          style: const TextStyle(fontFamily: 'Gelasio'),
+        ),
+        backgroundColor: Appcolors.maroon,
+        duration: const Duration(seconds: 1),
       ),
     );
+
+    setState(() {});
   }
 
-  // Baaki pages jaisa header: title left, neeche white divider
-  Widget _header() => Column(
+  void changeSchedule() {
+    final schedule = <DateTime, String>{};
+
+    for (final day in week) {
+      schedule[DateTime(day.date.year, day.date.month, day.date.day)] =
+          day.event;
+    }
+
+    context.go('/planner', extra: schedule);
+  }
+
+  void addNextWeek() {
+    context.go('/planner');
+  }
+
+  Widget _header() => const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: const [
+        children: [
           Padding(
             padding: EdgeInsets.fromLTRB(20, 15, 20, 10),
             child: Text(
@@ -182,7 +227,6 @@ class _PlannerPgState extends State<PlannerPg> {
         ],
       );
 
-  // User ki select ki hui dates ke chips
   Widget _dateChips() => Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
@@ -194,7 +238,8 @@ class _PlannerPgState extends State<PlannerPg> {
           runSpacing: 8,
           alignment: WrapAlignment.center,
           children: List.generate(week.length, (i) {
-            final isSel = i == selected;
+            final isSelected = i == selected;
+
             return GestureDetector(
               onTap: () => setState(() => selected = i),
               child: Container(
@@ -202,13 +247,16 @@ class _PlannerPgState extends State<PlannerPg> {
                 height: 36,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: isSel ? Appcolors.maroon : _chipColor,
+                  color: isSelected ? Appcolors.maroon : _chipColor,
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
                   week[i].dayLabel,
                   style: const TextStyle(
-                      fontFamily: 'Gelasio', color: Colors.white, fontSize: 13),
+                    fontFamily: 'Gelasio',
+                    color: Colors.white,
+                    fontSize: 13,
+                  ),
                 ),
               ),
             );
@@ -216,53 +264,149 @@ class _PlannerPgState extends State<PlannerPg> {
         ),
       );
 
-  Widget _outfitSection(PlanDay d) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          // Left: outfit card
-          Container(
-            width: 220,
-            padding: const EdgeInsets.all(10),
+  Widget _outfitImage(ClothingItem item) => Container(
+        width: 125,
+        height: 175,
+        margin: const EdgeInsets.all(6),
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(
+          color: Appcolors.beige,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          children: [
+            Expanded(
+              child: Image.memory(
+                item.image,
+                fit: BoxFit.contain,
+                width: double.infinity,
+                errorBuilder: (_, __, ___) =>
+                    const Icon(Icons.checkroom, size: 45),
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              item.category,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: 'Gelasio',
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
+      );
+
+  // Outfit card ke andar ka content: loading / error / empty / outfit.
+  Widget _outfitBody(PlanDay day) {
+    if (day.loading) {
+      return Padding(
+        padding: const EdgeInsets.all(30),
+        child: Column(
+          children: [
+            const CircularProgressIndicator(color: Appcolors.maroon),
+            const SizedBox(height: 14),
+            Text(
+              'Styling your ${day.event} look...',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontFamily: 'Gelasio', fontSize: 12),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (day.error != null) {
+      return Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            Text(day.error!, textAlign: TextAlign.center),
+            const SizedBox(height: 10),
+            ElevatedButton(
+              onPressed: () => _loadDay(day, 0),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Appcolors.maroon,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (day.options.isEmpty) {
+      final wardrobeEmpty = WardrobeStore.instance.isEmpty;
+
+      return Padding(
+        padding: const EdgeInsets.all(30),
+        child: Text(
+          wardrobeEmpty
+              ? 'Add clothes to your wardrobe to generate outfits.'
+              : 'No suitable outfit found for "${day.event}". '
+                  'Try adding more clothes to your wardrobe.',
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        Wrap(
+          alignment: WrapAlignment.center,
+          children: day.outfit.map(_outfitImage).toList(),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Outfit ${day.index + 1} of ${day.options.length}',
+          style: const TextStyle(fontSize: 11, color: Colors.black54),
+        ),
+      ],
+    );
+  }
+
+  Widget _outfitSection(PlanDay day) => LayoutBuilder(
+        builder: (context, constraints) {
+          final narrow = constraints.maxWidth < 650;
+
+          final outfitCard = Container(
+            width: narrow ? double.infinity : 430,
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: _cardColor,
               borderRadius: BorderRadius.circular(8),
             ),
             child: Column(
               children: [
-                Text(d.fullLabel,
-                    style: const TextStyle(fontFamily: 'Gelasio', fontSize: 12)),
-                if (d.event.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      d.event,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'Gelasio',
-                        fontSize: 10,
-                        fontStyle: FontStyle.italic,
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 320,
-                  child: Image.asset(
-                    d.outfitImage,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) =>
-                        const Icon(Icons.checkroom, size: 80),
+                Text(
+                  day.fullLabel,
+                  style: const TextStyle(
+                    fontFamily: 'Gelasio',
+                    fontSize: 13,
                   ),
                 ),
+                if (day.event.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    day.event,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontFamily: 'Gelasio',
+                      fontSize: 12,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                _outfitBody(day),
               ],
             ),
-          ),
-          const SizedBox(width: 20),
-          // Right: buttons
-          Container(
+          );
+
+          final actions = Container(
+            width: narrow ? double.infinity : 220,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: _cardColor,
@@ -271,48 +415,69 @@ class _PlannerPgState extends State<PlannerPg> {
             child: Column(
               children: [
                 Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    _actionBtn(Icons.shuffle, 'shuffle outfit', shuffleOutfit),
-                    const SizedBox(width: 10),
+                    _actionBtn(Icons.shuffle, 'Shuffle outfit', shuffleOutfit),
                     _actionBtn(
-                      SavedLooksStore.instance.contains(d.outfitImage)
+                      SavedLooksStore.instance.contains(day.outfitId)
                           ? Icons.favorite
                           : Icons.favorite_border,
                       'Add to Saves',
                       toggleSave,
                     ),
-                    const SizedBox(width: 10),
-                    _actionBtn(Icons.calendar_month, 'change Schedule', () {
-                      context.go('/planner');
-                    }),
                   ],
                 ),
-                const SizedBox(height: 14),
-                OutlinedButton(
-                  onPressed: () {
-                    context.go('/planner');
-                  },
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Appcolors.maroon,
-                    side: const BorderSide(color: Appcolors.maroon),
-                  ),
-                  child: const Text("Add Next week's schedule",
-                      style: TextStyle(fontFamily: 'Gelasio')),
+                const SizedBox(height: 12),
+                _actionBtn(
+                  Icons.edit_calendar,
+                  'Change Schedule',
+                  changeSchedule,
+                  fullWidth: true,
+                ),
+                const SizedBox(height: 8),
+                _actionBtn(
+                  Icons.add,
+                  "Add Next Week's Schedule",
+                  addNextWeek,
+                  fullWidth: true,
                 ),
               ],
             ),
-          ),
-        ],
+          );
+
+          if (narrow) {
+            return Column(
+              children: [
+                outfitCard,
+                const SizedBox(height: 14),
+                actions,
+              ],
+            );
+          }
+
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: outfitCard),
+              const SizedBox(width: 16),
+              actions,
+            ],
+          );
+        },
       );
 
-  Widget _actionBtn(IconData icon, String label, VoidCallback onTap) =>
+  Widget _actionBtn(
+    IconData icon,
+    String label,
+    VoidCallback onTap, {
+    bool fullWidth = false,
+  }) =>
       InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
         child: Container(
-          width: 72,
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          width: fullWidth ? double.infinity : 88,
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 5),
           decoration: BoxDecoration(
             color: _chipColor,
             borderRadius: BorderRadius.circular(8),
@@ -325,10 +490,79 @@ class _PlannerPgState extends State<PlannerPg> {
                 label,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                    fontFamily: 'Gelasio', color: Colors.white, fontSize: 9),
+                  fontFamily: 'Gelasio',
+                  color: Colors.white,
+                  fontSize: 10,
+                ),
               ),
             ],
           ),
         ),
       );
+
+  @override
+  Widget build(BuildContext context) {
+    if (week.isEmpty) {
+      return Scaffold(
+        backgroundColor: Appcolors.beige,
+        body: Row(
+          children: [
+            const ElanSidebar(selectedIndex: 3),
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('No schedule found'),
+                    const SizedBox(height: 12),
+                    ElevatedButton(
+                      onPressed: addNextWeek,
+                      child: const Text('Plan your week'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: Appcolors.beige,
+      body: Row(
+        children: [
+          const ElanSidebar(selectedIndex: 3),
+          Expanded(
+            child: Column(
+              children: [
+                _header(),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      children: [
+                        const Text(
+                          'Your Outfits for this week',
+                          style: TextStyle(
+                            fontFamily: 'Gelasio',
+                            fontSize: 18,
+                            fontStyle: FontStyle.italic,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        _dateChips(),
+                        const SizedBox(height: 24),
+                        _outfitSection(week[selected]),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

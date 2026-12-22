@@ -239,6 +239,9 @@ class _ForgotPasswordPgState extends State<ForgotPasswordPg> {
     }
 
     final auth = Supabase.instance.client.auth;
+    // verifyOTP se PEHLE check: user pehle se logged in tha (Settings se aaya)
+    // ya logged out tha (Login page se aaya)?
+    final wasLoggedIn = auth.currentSession != null;
     setState(() => busy = true);
     try {
       // Code sahi hai ya nahi
@@ -259,10 +262,12 @@ class _ForgotPasswordPgState extends State<ForgotPasswordPg> {
       if (!mounted) return;
       showMsg(context, 'Password reset successful!.Login with new Password');
 
-      if (widget.standalone) {
-        await auth.signOut(); // fresh login karwate hain
+      if (!wasLoggedIn || widget.standalone) {
+        // Login page se aaya tha: recovery session hatao, fresh login karwao
+        await auth.signOut();
         if (mounted) context.go('/login');
       } else {
+        // Settings se aaya tha: wapas Settings
         goBackToSettings(context);
       }
     } on AuthException catch (e) {

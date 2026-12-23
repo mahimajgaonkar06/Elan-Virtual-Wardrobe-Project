@@ -4,17 +4,6 @@ import 'package:http/http.dart' as http;
 
 import 'package:elan/models/clothing_item.dart';
 
-/// Tanvi ke FastAPI se event-specific outfit combinations laata hai.
-///
-/// POST /generate-outfits
-/// Request:
-///   {
-///     "event": "College",
-///     "items": [
-///       {"id": "uuid", "category": "Top", "description": "white shirt"},
-///       ...
-///     ]
-///   }
 /// Response (best outfit pehle, har outfit item ids ki list):
 ///   {"outfits": [["id1", "id2", "id3"], ["id4", "id5"], ...]}
 class OutfitApi {

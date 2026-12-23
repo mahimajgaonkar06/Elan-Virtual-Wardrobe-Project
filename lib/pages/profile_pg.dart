@@ -1,10 +1,10 @@
-import 'dart:convert';
+
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
-import 'package:http/http.dart' as http;
+
 import 'package:elan/theme/app_colors.dart';
 import 'package:elan/widgets/elan_page_shell.dart';
 import 'package:elan/data/profile_store.dart';
@@ -19,17 +19,16 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  // Tanvi ke FastAPI ka base URL. Deploy ke baad yahan live URL daalna.
-  static const String apiBaseUrl = 'http://localhost:8000';
-
   final ProfileStore _store = ProfileStore.instance;
 
+  // Stores the uploaded full-body photograph.
   Uint8List? photoBytes;
 
   String gender = 'Female';
   String bodyShape = '';
+
   bool showResults = false;
-  bool checkingFace = false;
+  bool savingProfile = false;
 
   final height = TextEditingController();
   final weight = TextEditingController();
@@ -53,11 +52,13 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void initState() {
     super.initState();
-    // Tab switch ke baad wapas aane pe pichla data restore karo.
+
+    // Restore previously entered profile information.
     photoBytes = _store.photoBytes;
     gender = _store.gender;
     bodyShape = _store.bodyShape;
     showResults = _store.showResults;
+
     height.text = _store.height;
     weight.text = _store.weight;
     waist.text = _store.waist;
@@ -65,7 +66,7 @@ class _ProfilePageState extends State<ProfilePage> {
     shoulder.text = _store.shoulder;
     hip.text = _store.hip;
 
-    // Naya login / app restart: Supabase se saved profile laao.
+    // Load saved profile from Supabase if needed.
     if (!_store.loaded) {
       _loadFromDb();
     }
@@ -77,7 +78,7 @@ class _ProfilePageState extends State<ProfilePage> {
     return n == n.truncate() ? n.truncate().toString() : n.toString();
   }
 
-  // Supabase se saved profile (data + photo) load karo.
+  // Load saved profile details and full-body photograph.
   Future<void> _loadFromDb() async {
     final user = supabase.auth.currentUser;
     if (user == null) return;
@@ -86,20 +87,25 @@ class _ProfilePageState extends State<ProfilePage> {
       final row = await supabase
           .from('profiles')
           .select(
-              'gender, height, weight, waist, bust, shoulder, hip, body_shape')
+            'gender, height, weight, waist, bust, shoulder, hip, body_shape',
+          )
           .eq('id', user.id)
           .maybeSingle();
 
       Uint8List? photo;
+
       try {
+        // Keep the existing storage path for compatibility.
+        // Tanvi can coordinate a new path when backend integration happens.
         photo = await supabase.storage
             .from('profile-photos')
             .download('${user.id}/face.jpg');
       } catch (_) {
-        // Photo abhi tak upload nahi hui, ignore.
+        // No photograph has been uploaded yet.
       }
 
       if (!mounted) return;
+
       _store.loaded = true;
 
       if (row == null && photo == null) return;
@@ -107,7 +113,11 @@ class _ProfilePageState extends State<ProfilePage> {
       setState(() {
         if (row != null) {
           final g = row['gender'];
-          if (g == 'Female' || g == 'Male') gender = g;
+
+          if (g == 'Female' || g == 'Male') {
+            gender = g;
+          }
+
           height.text = _fmt(row['height']);
           weight.text = _fmt(row['weight']);
           waist.text = _fmt(row['waist']);
@@ -116,19 +126,23 @@ class _ProfilePageState extends State<ProfilePage> {
           hip.text = _fmt(row['hip']);
 
           final shape = row['body_shape'] as String?;
+
           if (shape != null && shape.isNotEmpty) {
             bodyShape = shape;
             showResults = true;
           }
         }
-        if (photo != null) photoBytes = photo;
+
+        if (photo != null) {
+          photoBytes = photo;
+        }
       });
-    } catch (_) {
-      // Load fail hua to khali form dikhega, app crash nahi hoga.
+    } catch (e) {
+      debugPrint('Profile loading error: $e');
     }
   }
 
-  // Get Palette ke baad profile Supabase me save karo.
+  // Save profile details and photograph to Supabase.
   Future<void> _saveToDb() async {
     final user = supabase.auth.currentUser;
     if (user == null) return;
@@ -147,10 +161,10 @@ class _ProfilePageState extends State<ProfilePage> {
 
       if (photoBytes != null) {
         await supabase.storage.from('profile-photos').uploadBinary(
-              '${user.id}/face.jpg',
-              photoBytes!,
-              fileOptions: const FileOptions(upsert: true),
-            );
+          '${user.id}/face.jpg',
+          photoBytes!,
+          fileOptions: const FileOptions(upsert: true),
+        );
       }
     } catch (e) {
       _snack('Profile could not be saved: $e');
@@ -159,11 +173,12 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   void dispose() {
-    // Page band hone se pehle data store me save karo.
+    // Preserve the profile data when navigating to another page.
     _store.photoBytes = photoBytes;
     _store.gender = gender;
     _store.bodyShape = bodyShape;
     _store.showResults = showResults;
+
     _store.height = height.text;
     _store.weight = weight.text;
     _store.waist = waist.text;
@@ -177,77 +192,45 @@ class _ProfilePageState extends State<ProfilePage> {
     bust.dispose();
     shoulder.dispose();
     hip.dispose();
+
     super.dispose();
   }
 
   void _snack(String message) {
     if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
   }
 
-  // Upload profile photo.
+  // Select a full-body photograph from the device.
   Future<void> uploadPhoto() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.image,
       withData: true,
     );
 
+    if (!mounted) return;
+
     if (result != null && result.files.single.bytes != null) {
       setState(() {
         photoBytes = result.files.single.bytes;
-        // Nayi photo aayi to purana result hata do, dobara check hoga.
         showResults = false;
       });
     }
   }
 
-  // Tanvi ke API se check: seedha chehra hai ya nahi.
-  Future<bool> _checkFace() async {
-    try {
-      final request = http.MultipartRequest(
-        'POST',
-        Uri.parse('$apiBaseUrl/validate-face'),
-      )..files.add(
-          http.MultipartFile.fromBytes(
-            'file',
-            photoBytes!,
-            filename: 'face.jpg',
-          ),
-        );
-
-      final response = await http.Response.fromStream(await request.send());
-
-      if (response.statusCode != 200) {
-        _snack('Photo check failed. Please try again.');
-        return false;
-      }
-
-      final data = jsonDecode(response.body);
-
-      if (data['ok'] == true) return true;
-
-      _snack(
-        (data['reason'] ?? 'Please upload a clear straight face photo.')
-            .toString(),
-      );
-      return false;
-    } catch (_) {
-      _snack('Could not verify your photo. Please try again.');
-      return false;
-    }
-  }
-
-  // Validate, check face, then calculate one of the four body shapes.
+  // Validate measurements and calculate the body shape.
+  // Actual full-body photo validation will be handled by Tanvi's backend.
   Future<void> getPalette() async {
-    // 1. Photo compulsory
+    // 1. Full-body photograph is compulsory.
     if (photoBytes == null) {
-      _snack('Please add your straight face photo first.');
+      _snack('Please upload your full-body photograph first.');
       return;
     }
 
-    // 2. Measurements compulsory
+    // 2. All six measurements are compulsory.
     final h = double.tryParse(height.text) ?? 0;
     final w = double.tryParse(weight.text) ?? 0;
     final waistValue = double.tryParse(waist.text) ?? 0;
@@ -265,14 +248,7 @@ class _ProfilePageState extends State<ProfilePage> {
       return;
     }
 
-    // 3. Straight face detection (Tanvi ka API)
-    setState(() => checkingFace = true);
-    final faceOk = await _checkFace();
-    if (!mounted) return;
-    setState(() => checkingFace = false);
-    if (!faceOk) return;
-
-    // 4. Body shape
+    // 3. Calculate body shape using measurements.
     String result;
 
     final largest = [
@@ -288,12 +264,12 @@ class _ProfilePageState extends State<ProfilePage> {
         waistRatio <= 0.75) {
       result = 'Hourglass';
     }
-    // Pear: hips are noticeably wider than bust and shoulders.
+    // Pear: hips are wider than bust and shoulders.
     else if (hipValue > bustValue * 1.05 &&
         hipValue > shoulderValue * 1.05) {
       result = 'Pear';
     }
-    // Inverted Triangle: shoulders or bust are noticeably wider than hips.
+    // Inverted Triangle: shoulders or bust are wider than hips.
     else if (shoulderValue > hipValue * 1.05 ||
         bustValue > hipValue * 1.05) {
       result = 'Inverted Triangle';
@@ -306,16 +282,22 @@ class _ProfilePageState extends State<ProfilePage> {
     setState(() {
       bodyShape = result;
       showResults = true;
+      savingProfile = true;
     });
 
-    // Supabase me save, taaki logout / app band hone ke baad bhi data rahe.
+    // Save the profile after calculating the result.
     await _saveToDb();
+
+    if (!mounted) return;
+
+    setState(() {
+      savingProfile = false;
+    });
   }
 
   // Image filename changes according to gender and body shape.
   String get bodyShapeImage {
     final genderPrefix = gender == 'Male' ? 'male' : 'female';
-
     final shapeName = bodyShape.toLowerCase().replaceAll(' ', '');
 
     return 'assets/images/${genderPrefix}_$shapeName.png';
@@ -386,11 +368,10 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    // Sidebar + title bar + divider ElanPageShell deta hai (Profile = 5)
     return ElanPageShell(
       title: 'Palette',
       sidebarIndex: 5,
-      scrollable: false, // shell ka 680px limit nahi chahiye, apna scroll
+      scrollable: false,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Center(
@@ -399,13 +380,13 @@ class _ProfilePageState extends State<ProfilePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // PHOTO UPLOAD
+                // FULL-BODY PHOTO UPLOAD SECTION.
                 Center(
                   child: RichText(
                     text: const TextSpan(
                       children: [
                         TextSpan(
-                          text: 'Add Your Straight Face Photo ',
+                          text: 'Upload Your Full-Body Photo ',
                           style: TextStyle(
                             color: Colors.black,
                             fontSize: 20,
@@ -423,11 +404,11 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                 ),
 
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
 
                 const Center(
                   child: Text(
-                    'Look straight at the camera. No tilt, sunglasses or filters.',
+                    'Stand straight and face the camera. Your complete body should be visible, from head to toe.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12,
@@ -436,50 +417,85 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                 ),
 
-                const SizedBox(height: 15),
+                const SizedBox(height: 5),
 
+                const Center(
+                  child: Text(
+                    'Use good lighting. Avoid filters, cropped photos and objects blocking your body.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.black54,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
+                // Rectangular preview suitable for a full-body photograph.
                 Center(
                   child: GestureDetector(
                     onTap: uploadPhoto,
                     child: Container(
-                      height: 115,
-                      width: 115,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Color(0xFFE2E2E2),
+                      width: 180,
+                      height: 240,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE2E2E2),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: Appcolors.maroon.withValues(alpha: 0.5),
+                          width: 1.5,
+                        ),
                       ),
                       child: photoBytes != null
-                          ? ClipOval(
+                          ? ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
                               child: Image.memory(
                                 photoBytes!,
-                                fit: BoxFit.cover,
+                                fit: BoxFit.contain,
                               ),
                             )
-                          : const Icon(
-                              Icons.person,
-                              size: 65,
-                              color: Colors.white,
+                          : const Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.add_a_photo_outlined,
+                                  size: 48,
+                                  color: Appcolors.maroon,
+                                ),
+                                SizedBox(height: 10),
+                                Text(
+                                  'Full-body photo',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: Colors.black54,
+                                  ),
+                                ),
+                              ],
                             ),
                     ),
                   ),
                 ),
 
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
 
                 Center(
-                  child: ElevatedButton(
+                  child: ElevatedButton.icon(
                     onPressed: uploadPhoto,
+                    icon: const Icon(Icons.upload),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Appcolors.button1,
                       foregroundColor: Colors.white,
                     ),
-                    child: Text(photoBytes == null ? 'Add' : 'Change'),
+                    label: Text(
+                      photoBytes == null ? 'Upload Photo' : 'Change Photo',
+                    ),
                   ),
                 ),
 
-                const SizedBox(height: 20),
+                const SizedBox(height: 24),
 
-                // GENDER SELECTION
+                // GENDER SELECTION.
                 RichText(
                   text: const TextSpan(
                     children: [
@@ -541,7 +557,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
                 const SizedBox(height: 15),
 
-                // MEASUREMENT FIELDS
+                // MEASUREMENT FIELDS.
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
@@ -588,10 +604,10 @@ class _ProfilePageState extends State<ProfilePage> {
 
                 const SizedBox(height: 20),
 
-                // GET PALETTE BUTTON
+                // GET PALETTE BUTTON.
                 Center(
                   child: ElevatedButton(
-                    onPressed: checkingFace ? null : getPalette,
+                    onPressed: savingProfile ? null : getPalette,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Appcolors.button1,
                       foregroundColor: Colors.white,
@@ -601,7 +617,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                     ),
                     child: Text(
-                      checkingFace ? 'Checking photo...' : 'Get My Palette',
+                      savingProfile ? 'Saving Profile...' : 'Get My Palette',
                     ),
                   ),
                 ),
@@ -610,7 +626,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 if (showResults) ...[
                   const SizedBox(height: 20),
 
-                  // COLOUR PALETTE
+                  // COLOUR PALETTE.
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 20,
@@ -646,7 +662,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
                   const SizedBox(height: 25),
 
-                  // BODY SHAPE RESULT CARD
+                  // BODY SHAPE RESULT CARD.
                   Container(
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
@@ -660,7 +676,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         return Row(
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            // BODY SHAPE IMAGE
+                            // BODY SHAPE IMAGE.
                             Container(
                               width: imageWidth,
                               height: 400,
@@ -685,7 +701,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
                             const SizedBox(width: 18),
 
-                            // BODY SHAPE DETAILS
+                            // BODY SHAPE DETAILS.
                             Expanded(
                               child: Column(
                                 children: [
@@ -822,7 +838,7 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  // MEASUREMENT FIELD
+  // Reusable measurement input field.
   Widget _measurementField(
     String label,
     TextEditingController controller,

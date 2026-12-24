@@ -8,6 +8,7 @@ import 'package:elan/theme/app_colors.dart';
 
 import 'package:elan/models/clothing_item.dart';
 import 'package:elan/data/wardrobe_store.dart';
+import 'package:elan/data/occassion_opt.dart';
 import 'package:elan/widgets/elan_page_shell.dart';
 
 class AddItemPage extends StatefulWidget {
@@ -18,21 +19,17 @@ class AddItemPage extends StatefulWidget {
 }
 
 class _AddItemPageState extends State<AddItemPage> {
-
-  // Stores selected image.
   Uint8List? imageBytes;
 
-  // Stores selected category.
   String? selectedCategory;
 
-  // Tracks saving process.
+  final Set<String> selectedSuitableFor = {};
+
   bool saving = false;
 
-  // Description controller.
   final TextEditingController descriptionController =
       TextEditingController();
 
-  // Available categories.
   final List<String> categories = [
     'Top',
     'Bottom',
@@ -43,7 +40,7 @@ class _AddItemPageState extends State<AddItemPage> {
     'Accessories',
   ];
 
-  // FUNCTION 1: PICK IMAGE.
+  // Pick image.
   Future<void> pickImage() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.image,
@@ -59,9 +56,8 @@ class _AddItemPageState extends State<AddItemPage> {
     }
   }
 
-  // FUNCTION 2: SAVE ITEM.
+  // Save item.
   Future<void> saveItem() async {
-
     if (imageBytes == null || selectedCategory == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -70,16 +66,15 @@ class _AddItemPageState extends State<AddItemPage> {
           ),
         ),
       );
-
       return;
     }
 
-    // Create clothing object.
     final item = ClothingItem(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       image: imageBytes!,
       category: selectedCategory!,
       description: descriptionController.text.trim(),
+      suitableFor: selectedSuitableFor.toList(),
     );
 
     setState(() {
@@ -87,15 +82,14 @@ class _AddItemPageState extends State<AddItemPage> {
     });
 
     try {
-      // Save item in Supabase and wardrobe.
       await WardrobeStore.instance.addItem(item);
 
       if (!mounted) return;
 
-      // Clear form after successful saving.
       setState(() {
         imageBytes = null;
         selectedCategory = null;
+        selectedSuitableFor.clear();
         descriptionController.clear();
       });
 
@@ -104,7 +98,6 @@ class _AddItemPageState extends State<AddItemPage> {
           content: Text('Item saved to your wardrobe!'),
         ),
       );
-
     } catch (e) {
       if (!mounted) return;
 
@@ -113,7 +106,6 @@ class _AddItemPageState extends State<AddItemPage> {
           content: Text('Could not save item: $e'),
         ),
       );
-
     } finally {
       if (mounted) {
         setState(() {
@@ -123,20 +115,17 @@ class _AddItemPageState extends State<AddItemPage> {
     }
   }
 
-  // FUNCTION 3: GO TO WARDROBE.
+  // Navigate to wardrobe.
   void goToWardrobe() {
-
     if (WardrobeStore.instance.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Add at least one item first.'),
         ),
       );
-
       return;
     }
 
-    // Open actual wardrobe view.
     context.go('/wardrobe-view');
   }
 
@@ -180,7 +169,325 @@ class _AddItemPageState extends State<AddItemPage> {
     );
   }
 
-  // Dispose controller.
+ 
+  
+  // Open one occasion group's multi-select dialog.
+  Future<void> openOccasionGroup(
+    String groupName,
+    List<String> occasions,
+  ) async {
+    final temporarySelection = Set<String>.from(
+      selectedSuitableFor,
+    );
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, dialogSetState) {
+            final allSelected = occasions.every(
+              temporarySelection.contains,
+            );
+
+            return AlertDialog(
+              backgroundColor: Appcolors.buttonBeige,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              title: Text(
+                groupName,
+                style: TextStyle(
+                  fontFamily: 'Gelasio',
+                  color: Appcolors.maroon,
+                  fontSize: 19,
+                ),
+              ),
+              content: SizedBox(
+                width: 320,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxHeight: 350,
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Select or deselect all occasions in this group.
+                        CheckboxListTile(
+                          value: allSelected,
+                          title: const Text(
+                            'Select All',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          activeColor: Appcolors.maroon,
+                          controlAffinity:
+                              ListTileControlAffinity.leading,
+                          onChanged: (checked) {
+                            dialogSetState(() {
+                              if (checked == true) {
+                                temporarySelection.addAll(occasions);
+                              } else {
+                                temporarySelection.removeAll(occasions);
+                              }
+                            });
+                          },
+                        ),
+
+                        const Divider(),
+
+                        // Individual occasions.
+                        ...occasions.map((occasion) {
+                          return CheckboxListTile(
+                            value: temporarySelection.contains(occasion),
+                            title: Text(
+                              occasion,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            activeColor: Appcolors.maroon,
+                            controlAffinity:
+                                ListTileControlAffinity.leading,
+                            onChanged: (checked) {
+                              dialogSetState(() {
+                                if (checked == true) {
+                                  temporarySelection.add(occasion);
+                                } else {
+                                  temporarySelection.remove(occasion);
+                                }
+                              });
+                            },
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                  },
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Appcolors.maroon,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      selectedSuitableFor
+                        ..removeWhere(occasions.contains)
+                        ..addAll(
+                          temporarySelection.where(occasions.contains),
+                        );
+                    });
+
+                    Navigator.pop(dialogContext);
+                  },
+                  child: const Text('Done'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // One category dropdown-style button.
+  Widget occasionGroupButton(
+    String groupName,
+    List<String> occasions,
+  ) {
+    final selectedCount = occasions
+        .where(selectedSuitableFor.contains)
+        .length;
+
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton(
+        onPressed: saving
+            ? null
+            : () => openOccasionGroup(groupName, occasions),
+        style: OutlinedButton.styleFrom(
+          backgroundColor: const Color(0xFF78645F),
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: 13,
+          ),
+          side: BorderSide.none,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(9),
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                groupName,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            if (selectedCount > 0)
+              Container(
+                margin: const EdgeInsets.only(right: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '$selectedCount',
+                  style: TextStyle(
+                    color: Appcolors.maroon,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            const Icon(
+              Icons.keyboard_arrow_down,
+              size: 18,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Two-column occasion category layout.
+  Widget suitableForSection() {
+    final groups = OccasionOptions.groups.entries.toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Suitable For',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+
+        const SizedBox(height: 5),
+
+        const Text(
+          'Choose the occasions for this item.',
+          style: TextStyle(
+            fontSize: 11,
+            color: Colors.black54,
+          ),
+        ),
+
+        const SizedBox(height: 12),
+
+        // Two category buttons in each row.
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: groups.length,
+          gridDelegate:
+              const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 9,
+            mainAxisExtent: 43,
+          ),
+          itemBuilder: (context, index) {
+            final group = groups[index];
+
+            return occasionGroupButton(
+              group.key,
+              group.value,
+            );
+          },
+        ),
+
+        // Selected occasions.
+        if (selectedSuitableFor.isNotEmpty) ...[
+          const SizedBox(height: 12),
+
+          const Text(
+            'Selected occasions',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+
+          const SizedBox(height: 7),
+
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: selectedSuitableFor.map((occasion) {
+              return Container(
+                padding: const EdgeInsets.only(
+                  left: 10,
+                  right: 5,
+                  top: 5,
+                  bottom: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: Appcolors.maroon.withOpacity(0.35),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      occasion,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.black87,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    GestureDetector(
+                      onTap: saving
+                          ? null
+                          : () {
+                              setState(() {
+                                selectedSuitableFor.remove(occasion);
+                              });
+                            },
+                      child: Icon(
+                        Icons.close,
+                        size: 14,
+                        color: Appcolors.maroon,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ],
+    );
+  }
+
   @override
   void dispose() {
     descriptionController.dispose();
@@ -189,54 +496,42 @@ class _AddItemPageState extends State<AddItemPage> {
 
   @override
   Widget build(BuildContext context) {
-
     return ElanPageShell(
       title: 'Add item',
       sidebarIndex: 1,
       scrollable: false,
-
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
-
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(
               maxWidth: 1000,
             ),
-
             child: LayoutBuilder(
               builder: (context, constraints) {
-
                 final isWide = constraints.maxWidth > 650;
 
-                // IMAGE SECTION.
+                // Image section.
                 Widget imageSection = Column(
                   children: [
-
                     sectionTitle('Add image'),
-
                     const SizedBox(height: 10),
 
                     GestureDetector(
                       onTap: saving ? null : pickImage,
-
                       child: Container(
                         width: 280,
                         height: 280,
-
                         decoration: BoxDecoration(
                           color: Appcolors.buttonBeige,
                           borderRadius: BorderRadius.circular(7),
                         ),
-
                         child: imageBytes == null
-
                             ? const Icon(
                                 Icons.add_photo_alternate_outlined,
                                 size: 50,
                                 color: Colors.grey,
                               )
-
                             : ClipRRect(
                                 borderRadius: BorderRadius.circular(7),
                                 child: Image.memory(
@@ -256,27 +551,23 @@ class _AddItemPageState extends State<AddItemPage> {
                   ],
                 );
 
-                // ITEM DETAILS SECTION.
+                // Item details section.
                 Widget detailsSection = Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(18),
-
                   decoration: BoxDecoration(
                     color: Appcolors.buttonBeige,
                     borderRadius: BorderRadius.circular(9),
                   ),
-
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-
                       Center(
                         child: sectionTitle('Item Details'),
                       ),
 
                       const SizedBox(height: 20),
 
-                      // Category label.
                       RichText(
                         text: const TextSpan(
                           children: [
@@ -301,32 +592,25 @@ class _AddItemPageState extends State<AddItemPage> {
 
                       const SizedBox(height: 5),
 
-                      // Category dropdown.
                       SizedBox(
                         width: 170,
-
                         child: DropdownButtonFormField<String>(
                           value: selectedCategory,
                           isExpanded: true,
-
                           decoration: InputDecoration(
                             filled: true,
                             fillColor: const Color(0xFF78645F),
-
                             contentPadding:
                                 const EdgeInsets.symmetric(
                               horizontal: 12,
                               vertical: 5,
                             ),
-
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                               borderSide: BorderSide.none,
                             ),
                           ),
-
                           dropdownColor: Appcolors.buttonBeige,
-
                           hint: const Text(
                             'Select category',
                             style: TextStyle(
@@ -334,11 +618,9 @@ class _AddItemPageState extends State<AddItemPage> {
                               fontSize: 14,
                             ),
                           ),
-
                           items: categories.map((category) {
                             return DropdownMenuItem<String>(
                               value: category,
-
                               child: Text(
                                 category,
                                 style: const TextStyle(
@@ -348,14 +630,19 @@ class _AddItemPageState extends State<AddItemPage> {
                               ),
                             );
                           }).toList(),
-
-                          onChanged: saving ? null : (value) {
-                            setState(() {
-                              selectedCategory = value;
-                            });
-                          },
+                          onChanged: saving
+                              ? null
+                              : (value) {
+                                  setState(() {
+                                    selectedCategory = value;
+                                  });
+                                },
                         ),
                       ),
+
+                      const SizedBox(height: 20),
+
+                      suitableForSection(),
 
                       const SizedBox(height: 20),
 
@@ -366,22 +653,18 @@ class _AddItemPageState extends State<AddItemPage> {
 
                       const SizedBox(height: 7),
 
-                      // Description field.
                       TextField(
                         controller: descriptionController,
                         maxLines: 4,
                         enabled: !saving,
-
                         decoration: InputDecoration(
                           hintText: 'Enter description here...',
                           hintStyle: const TextStyle(
                             fontSize: 12,
                             color: Colors.white70,
                           ),
-
                           filled: true,
                           fillColor: const Color(0xFF99857D),
-
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                             borderSide: BorderSide.none,
@@ -391,7 +674,6 @@ class _AddItemPageState extends State<AddItemPage> {
 
                       const SizedBox(height: 25),
 
-                      // Save button.
                       Center(
                         child: actionButton(
                           saving ? 'Saving...' : 'Save',
@@ -401,7 +683,6 @@ class _AddItemPageState extends State<AddItemPage> {
 
                       const SizedBox(height: 12),
 
-                      // Go to Wardrobe button.
                       Center(
                         child: actionButton(
                           'Go to Wardrobe',
@@ -412,32 +693,23 @@ class _AddItemPageState extends State<AddItemPage> {
                   ),
                 );
 
-                // WIDE SCREEN.
+                // Wide screen.
                 if (isWide) {
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
-
                     children: [
-                      Expanded(
-                        child: imageSection,
-                      ),
-
+                      Expanded(child: imageSection),
                       const SizedBox(width: 15),
-
-                      Expanded(
-                        child: detailsSection,
-                      ),
+                      Expanded(child: detailsSection),
                     ],
                   );
                 }
 
-                // SMALL SCREEN.
+                // Small screen.
                 return Column(
                   children: [
                     imageSection,
-
                     const SizedBox(height: 25),
-
                     detailsSection,
                   ],
                 );

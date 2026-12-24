@@ -6,6 +6,7 @@ import 'package:elan/data/saved_looks_store.dart';
 import 'package:elan/data/wardrobe_store.dart';
 import 'package:elan/models/clothing_item.dart';
 import 'package:elan/services/outfit_api.dart';
+import 'package:elan/data/occassion_opt.dart';
 
 const Color _cardColor = Color(0xFFD9C6BA);
 const Color _chipColor = Color(0xFF6B4A4F);
@@ -132,20 +133,66 @@ class _PlannerPgState extends State<PlannerPg> {
   }
 
   // Poori wardrobe bhejo, API event ke rules ke hisaab se combinations de.
-  Future<List<List<ClothingItem>>> _fetchOptions(String event) async {
-    final items = WardrobeStore.instance.items;
-    if (items.isEmpty) return [];
+  // Selects the most relevant wardrobe items for the chosen event.
+Future<List<List<ClothingItem>>> _fetchOptions(String event) async {
+  final items = WardrobeStore.instance.items;
 
-    final combos = await OutfitApi.generate(event: event, items: items);
-    final byId = {for (final item in items) item.id: item};
+  if (items.isEmpty) return [];
 
-    return combos
-        .map((combo) =>
-            combo.map((id) => byId[id]).whereType<ClothingItem>().toList())
-        .where((combo) => combo.isNotEmpty)
-        .toList();
+  // Checks whether the selected clothes can form a basic outfit.
+  bool hasOutfitCoverage(List<ClothingItem> clothes) {
+    final categories = clothes.map((item) => item.category.toLowerCase()).toSet();
+
+    return categories.contains('dress') ||
+        (categories.contains('top') && categories.contains('bottom'));
   }
 
+  // First preference: exact event matches.
+  final exactMatches = items.where((item) {
+    return item.suitableFor.any(
+      (occasion) => occasion.toLowerCase() == event.toLowerCase(),
+    );
+  }).toList();
+
+  // Second preference: clothes tagged for related events.
+  final relatedEvents = OccasionOptions.relatedTo(event);
+
+  final relatedMatches = items.where((item) {
+    return item.suitableFor.any(
+      (occasion) => relatedEvents.any(
+        (related) => related.toLowerCase() == occasion.toLowerCase(),
+      ),
+    );
+  }).toList();
+
+  // Prefer exact matches if they can form an outfit.
+  List<ClothingItem> selectedItems;
+
+  if (exactMatches.isNotEmpty && hasOutfitCoverage(exactMatches)) {
+    selectedItems = exactMatches;
+  } else if (relatedMatches.isNotEmpty &&
+      hasOutfitCoverage(relatedMatches)) {
+    selectedItems = relatedMatches;
+  } else {
+    // Final fallback: use the entire wardrobe.
+    selectedItems = items;
+  }
+
+  final combos = await OutfitApi.generate(
+    event: event,
+    items: selectedItems,
+  );
+
+  final byId = {
+    for (final item in items) item.id: item,
+  };
+
+  return combos
+      .map((combo) =>
+          combo.map((id) => byId[id]).whereType<ClothingItem>().toList())
+      .where((combo) => combo.isNotEmpty)
+      .toList();
+}
   // Shuffle: us event ki saari combinations me se agli dikhao.
   void shuffleOutfit() {
     if (week.isEmpty) return;

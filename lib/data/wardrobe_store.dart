@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -8,12 +7,9 @@ import 'package:elan/supabase_client.dart';
 class WardrobeStore extends ChangeNotifier {
   WardrobeStore._();
 
-  // One shared store for the entire app.
   static final WardrobeStore instance = WardrobeStore._();
 
   static const String _bucket = 'wardrobe-images';
-
-  // We are using image_url instead of image_path.
   static const String _imageColumn = 'image_url';
 
   final List<ClothingItem> _items = [];
@@ -29,7 +25,6 @@ class WardrobeStore extends ChangeNotifier {
   bool get loading => _loading;
   bool get loaded => _loaded;
 
-  // Loads wardrobe only once.
   Future<void> ensureLoaded() {
     if (_loaded) return Future.value();
 
@@ -38,10 +33,8 @@ class WardrobeStore extends ChangeNotifier {
     });
   }
 
-  // Fetches clothes and downloads their images.
   Future<void> _load() async {
     final user = supabase.auth.currentUser;
-
     if (user == null) return;
 
     final currentGeneration = _generation;
@@ -95,7 +88,6 @@ class WardrobeStore extends ChangeNotifier {
     }
   }
 
-  // Uploads image and saves clothing details.
   Future<void> addItem(ClothingItem item) async {
     final user = supabase.auth.currentUser;
 
@@ -103,10 +95,8 @@ class WardrobeStore extends ChangeNotifier {
       throw Exception('Please log in again.');
     }
 
-    // Each user gets their own folder.
     final imagePath = '${user.id}/${item.id}';
 
-    // First upload the actual image.
     await supabase.storage.from(_bucket).uploadBinary(
       imagePath,
       item.image,
@@ -114,7 +104,6 @@ class WardrobeStore extends ChangeNotifier {
     );
 
     try {
-      // Save the image path in image_url column.
       final row = await supabase
           .from('wardrobe_items')
           .insert({
@@ -126,24 +115,21 @@ class WardrobeStore extends ChangeNotifier {
           .select('id')
           .single();
 
-      // Add item to the current wardrobe.
       _items.add(
         ClothingItem(
           id: row['id'].toString(),
           image: item.image,
           category: item.category,
           description: item.description,
+          suitableFor: item.suitableFor,
         ),
       );
 
       _loaded = true;
       notifyListeners();
     } catch (e) {
-      // If database insert fails, remove uploaded image.
       try {
-        await supabase.storage
-            .from(_bucket)
-            .remove([imagePath]);
+        await supabase.storage.from(_bucket).remove([imagePath]);
       } catch (deleteError) {
         debugPrint('Image rollback error: $deleteError');
       }
@@ -153,7 +139,6 @@ class WardrobeStore extends ChangeNotifier {
     }
   }
 
-  // Deletes database row and its Storage image.
   Future<void> removeItem(String id) async {
     final user = supabase.auth.currentUser;
 
@@ -188,7 +173,6 @@ class WardrobeStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Clears local cache during logout or user changes.
   void clear() {
     _generation++;
 

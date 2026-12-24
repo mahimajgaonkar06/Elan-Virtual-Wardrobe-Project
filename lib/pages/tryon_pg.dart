@@ -1,23 +1,21 @@
-
 import 'dart:typed_data';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
 
-// import 'package:elan/theme/app_colors.dart';
 import 'package:elan/data/wardrobe_store.dart';
 import 'package:elan/models/clothing_item.dart';
 import 'package:elan/widgets/elan_page_shell.dart';
 
 import 'rating_pg.dart';
 
-// Temporary saved looks list. Existing rating flow can use this.
+// Temporarily stores saved outfit item IDs.
 final List<List<String>> savedLooks = [];
 
-// Separate Try-On photo. This does NOT use the Profile face photo.
+// Separate full-body Try-On photo.
 Uint8List? tryOnFullBodyPhotoBytes;
 
-// Generated result will be stored here after backend integration.
+// Generated image will replace the uploaded photo after backend integration.
 Uint8List? generatedTryOnImage;
 
 class TryOnEntryPage extends StatefulWidget {
@@ -31,8 +29,6 @@ class _TryOnEntryPageState extends State<TryOnEntryPage> {
   @override
   void initState() {
     super.initState();
-
-    // Load wardrobe items when the Try-On page opens.
     WardrobeStore.instance.ensureLoaded();
   }
 
@@ -54,10 +50,7 @@ class _TryOnEntryPageState extends State<TryOnEntryPage> {
             title: 'Virtual Try On',
             sidebarIndex: 2,
             child: Center(
-              child: Text(
-                'Add items in Wardrobe to activate Try On',
-                style: TextStyle(fontSize: 16),
-              ),
+              child: Text('Add items in Wardrobe to activate Try On'),
             ),
           );
         }
@@ -76,59 +69,30 @@ class TryOnPage extends StatefulWidget {
 }
 
 class _TryOnPageState extends State<TryOnPage> {
-  // Stores the selected clothing items.
+  // Selected wardrobe items.
   final Map<String, ClothingItem> worn = {};
 
-  String? openPanel;
+  // Shoes are selected initially, as shown in the Figma design.
+  String selectedAccessory = 'Footwear';
 
-  final List<String> categories = [
-    'Top',
-    'Bottom',
-    'Dress',
-    'Jacket',
-    'Footwear',
-    'Bag',
-    'Accessories',
-  ];
+  // Figma colours.
+  final Color maroon = const Color(0xFF30050D);
+  final Color beige = const Color(0xFFCBB7AA);
+  final Color darkText = const Color(0xFF211719);
 
-  // Élan colours.
-  final Color maroon = const Color(0xFF641E2B);
-  final Color beige = const Color(0xFFF5EFE7);
-  final Color darkText = const Color(0xFF30252A);
-
-  List<ClothingItem> itemsOf(List<String> cats) {
+  List<ClothingItem> itemsOf(List<String> categories) {
     return WardrobeStore.instance.items
-        .where((item) => cats.contains(item.category))
+        .where((item) => categories.contains(item.category))
         .toList();
   }
 
-  void message(String text) {
+  void message(String value) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text)),
+      SnackBar(content: Text(value)),
     );
   }
 
-  // Upload a separate full-body photograph for Virtual Try-On.
-  Future<void> uploadFullBodyPhoto() async {
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        withData: true,
-      );
-
-      if (result == null || result.files.single.bytes == null) return;
-
-      setState(() {
-        tryOnFullBodyPhotoBytes = result.files.single.bytes;
-        generatedTryOnImage = null;
-      });
-    } catch (e) {
-      message('Unable to upload photo. Please try again.');
-    }
-  }
-
-  // Select or deselect a clothing item.
-  void select(ClothingItem item) {
+  void selectItem(ClothingItem item) {
     setState(() {
       if (worn[item.category]?.id == item.id) {
         worn.remove(item.category);
@@ -137,53 +101,137 @@ class _TryOnPageState extends State<TryOnPage> {
           worn.remove('Top');
           worn.remove('Bottom');
         }
-
         if (item.category == 'Top' || item.category == 'Bottom') {
           worn.remove('Dress');
         }
-
         worn[item.category] = item;
-
-        // A changed outfit needs a new generated result.
-        generatedTryOnImage = null;
       }
+      generatedTryOnImage = null;
     });
   }
 
-  // Generate action will connect to Tanvi's backend later.
-  void generateTryOn() {
-    if (tryOnFullBodyPhotoBytes == null) {
-      message('Please upload your full-body photo first.');
-      return;
-    }
+  Widget itemCard(ClothingItem item, double width, double height) {
+    final bool selected = worn[item.category]?.id == item.id;
 
-    if (worn.isEmpty) {
-      message('Please select clothes from your wardrobe.');
-      return;
-    }
-
-    message('Try-On generation will be connected after backend integration.');
+    return GestureDetector(
+      onTap: () => selectItem(item),
+      child: Container(
+        width: width,
+        height: height,
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(
+          color: const Color(0xFF93807B),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? maroon : Colors.transparent,
+            width: 2,
+          ),
+        ),
+        child: SizedBox.expand(
+          child: Image.memory(item.image, fit: BoxFit.contain),
+        ),
+      ),
+    );
   }
 
-  // Save the selected clothing item IDs.
+  Widget carousel(
+    List<ClothingItem> items, {
+    required Axis axis,
+    required double width,
+    required double height,
+    required double gap,
+  }) {
+    if (items.isEmpty) return const Center(child: Text('No items'));
+
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(
+        scrollbars: false,
+        dragDevices: {
+          PointerDeviceKind.touch,
+          PointerDeviceKind.mouse,
+          PointerDeviceKind.trackpad,
+        },
+      ),
+      child: ListView.separated(
+        // Separate key so each list keeps its own scroll position.
+        key: ValueKey('$axis-${items.first.category}'),
+        padding: EdgeInsets.zero,
+        scrollDirection: axis,
+        itemCount: items.length,
+        separatorBuilder: (context, index) =>
+            SizedBox(width: gap, height: gap),
+        itemBuilder: (context, index) =>
+            itemCard(items[index], width, height),
+      ),
+    );
+  }
+
+  Widget accessoryButton(String label, String category, IconData icon) {
+    final bool selected = selectedAccessory == category;
+    final Color textColor = selected ? Colors.white : darkText;
+
+    return GestureDetector(
+      onTap: () => setState(() => selectedAccessory = category),
+      child: Container(
+        decoration: BoxDecoration(
+          color: selected ? maroon : const Color(0xFF93807B),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 15, color: textColor),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontFamily: 'Gelasio',
+                fontSize: 15,
+                color: textColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget modelPreview() {
+    final Uint8List? image = generatedTryOnImage ?? tryOnFullBodyPhotoBytes;
+
+    return Center(
+      child: AspectRatio(
+        // TWEAK: beech wale box ka shape (width / height). Bada = chauda
+        aspectRatio: 1 / 2, // width / height
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            border: Border.all(color: const Color(0xFF806F68), width: 1.5),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: image != null
+              ? Image.memory(image, fit: BoxFit.contain)
+              : const Icon(Icons.person_outline,
+                  size: 100, color: Color(0xFF806F68)),
+        ),
+      ),
+    );
+  }
+
   void saveLook() {
     if (worn.isEmpty) {
       message('Please select an outfit first.');
       return;
     }
-
     savedLooks.add(worn.values.map((item) => item.id).toList());
-
     message('Look saved successfully!');
   }
 
-  // Open the existing rating page.
   void getRating() {
     if (worn.isEmpty) {
       message('Please select an outfit first.');
       return;
     }
-
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -195,398 +243,162 @@ class _TryOnPageState extends State<TryOnPage> {
     );
   }
 
-  // Clothing thumbnail.
-  Widget clothingTile(ClothingItem item) {
-    final bool isSelected = worn[item.category]?.id == item.id;
-
-    return GestureDetector(
-      onTap: () => select(item),
-      child: Container(
-        width: 90,
-        margin: const EdgeInsets.only(right: 12, top: 8, bottom: 8),
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: isSelected ? maroon : Colors.grey.shade300,
-            width: isSelected ? 2 : 1,
-          ),
+  Widget footerButton(String label, VoidCallback onPressed) {
+    return ElevatedButton(
+      onPressed: onPressed,
+      style: ElevatedButton.styleFrom(
+        backgroundColor: maroon,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        padding: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
         ),
-        child: Column(
-          children: [
-            Expanded(
-              child: Image.memory(
-                item.image,
-                fit: BoxFit.contain,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Icon(
-              isSelected ? Icons.check_circle : Icons.circle_outlined,
-              color: isSelected ? maroon : Colors.grey,
-              size: 18,
-            ),
-          ],
-        ),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(fontFamily: 'Gelasio', fontSize: 17),
       ),
     );
   }
 
-  // Horizontal wardrobe carousel.
-  Widget clothingCarousel(List<ClothingItem> items) {
-    if (items.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 12),
-        child: Text(
-          'No items in this category yet.',
-          style: TextStyle(color: Colors.grey),
-        ),
-      );
-    }
+  Widget slotRow(List<ClothingItem> items, int slots, double height) {
+    // TWEAK: top/bottom cards ke beech ka gap
+    const double gap = 16;
+    final int count = items.length > slots ? items.length : slots;
 
     return SizedBox(
-      height: 125,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        itemCount: items.length,
-        itemBuilder: (context, index) {
-          return clothingTile(items[index]);
+      height: height,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // TWEAK: card width apne aap banti hai. Slots badhao = patle cards
+          final double width = (box.maxWidth - gap * (slots - 1)) / slots;
+
+          return ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(
+              scrollbars: false,
+              dragDevices: {
+                PointerDeviceKind.touch,
+                PointerDeviceKind.mouse,
+                PointerDeviceKind.trackpad,
+              },
+            ),
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: count,
+              separatorBuilder: (context, index) => const SizedBox(width: gap),
+              itemBuilder: (context, index) => index < items.length
+                  ? itemCard(items[index], width, height)
+                  // Empty slot keeps the row full.
+                  : Container(
+                      width: width,
+                      decoration: BoxDecoration(
+                        color: const Color(0x5593807B),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+            ),
+          );
         },
       ),
     );
   }
 
-  // Small category button.
-  Widget categoryChip(String label, String category) {
-    final bool selected = openPanel == category;
-
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          openPanel = selected ? null : category;
-        });
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 15,
-          vertical: 9,
-        ),
-        margin: const EdgeInsets.only(right: 8, bottom: 8),
-        decoration: BoxDecoration(
-          color: selected ? maroon : beige,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: maroon),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? Colors.white : maroon,
-            fontSize: 13,
-          ),
-        ),
-      ),
-    );
-  }
-
-  // Shows the currently selected clothing items.
-  Widget selectedOutfit() {
-    if (worn.isEmpty) {
-      return const Text(
-        'Select clothes from your wardrobe',
-        style: TextStyle(color: Colors.grey),
-      );
-    }
-
-    return Wrap(
-      spacing: 10,
-      runSpacing: 10,
-      alignment: WrapAlignment.center,
-      children: worn.values.map((item) {
-        return Container(
-          width: 65,
-          height: 70,
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Image.memory(
-            item.image,
-            fit: BoxFit.contain,
-          ),
-        );
-      }).toList(),
-    );
-  }
-
-  // Main central Try-On preview.
-  Widget modelPreview() {
-    final Uint8List? previewImage =
-        generatedTryOnImage ?? tryOnFullBodyPhotoBytes;
-
-    return Container(
-      width: double.infinity,
-      constraints: const BoxConstraints(minHeight: 340),
-      decoration: BoxDecoration(
-        color: beige,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade300),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (previewImage != null)
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Image.memory(
-                  previewImage,
-                  fit: BoxFit.contain,
-                ),
-              ),
-            )
-          else
-            const Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.person_outline,
-                    size: 90,
-                    color: Colors.grey,
-                  ),
-                  SizedBox(height: 10),
-                  Text(
-                    'Your Try-On Preview',
-                    style: TextStyle(color: Colors.grey),
-                  ),
-                ],
-              ),
-            ),
-
-          const SizedBox(height: 8),
-
-          if (generatedTryOnImage != null)
-            const Text(
-              'Generated Try-On',
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: Colors.green,
-              ),
-            )
-          else if (tryOnFullBodyPhotoBytes != null)
-            const Text(
-              'Your Uploaded Photo',
-              style: TextStyle(
-                fontWeight: FontWeight.w500,
-                color: Colors.black54,
-              ),
-            ),
-
-          const SizedBox(height: 12),
-
-          OutlinedButton.icon(
-            onPressed: uploadFullBodyPhoto,
-            icon: const Icon(Icons.upload),
-            label: Text(
-              tryOnFullBodyPhotoBytes == null
-                  ? 'Upload Full-Body Photo'
-                  : 'Change Photo',
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: maroon,
-              side: BorderSide(color: maroon),
-            ),
-          ),
-
-          const SizedBox(height: 12),
-        ],
-      ),
-    );
-  }
-
-  // Shows wardrobe items for the currently opened category.
-  Widget categoryPanel() {
-    if (openPanel == null) return const SizedBox.shrink();
-
-    final Map<String, List<String>> categoryMap = {
-      'Top': ['Top'],
-      'Bottom': ['Bottom'],
-      'Dress': ['Dress'],
-      'Jacket': ['Jacket'],
-      'Footwear': ['Footwear'],
-      'Bag': ['Bag'],
-      'Accessories': ['Accessories'],
-    };
-
-    final List<ClothingItem> items =
-        itemsOf(categoryMap[openPanel] ?? []);
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: beige,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            openPanel!,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: maroon,
-            ),
-          ),
-          clothingCarousel(items),
-        ],
-      ),
-    );
-  }
-
-  // Bottom action buttons.
-  Widget actionButtons() {
-    return Wrap(
-      spacing: 12,
-      runSpacing: 10,
-      alignment: WrapAlignment.center,
-      children: [
-        ElevatedButton(
-          onPressed: generateTryOn,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: maroon,
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 24,
-              vertical: 13,
-            ),
-          ),
-          child: const Text('Generate Try-On'),
-        ),
-        OutlinedButton(
-          onPressed: saveLook,
-          style: OutlinedButton.styleFrom(
-            foregroundColor: maroon,
-            side: BorderSide(color: maroon),
-          ),
-          child: const Text('Save This Look'),
-        ),
-        OutlinedButton(
-          onPressed: getRating,
-          style: OutlinedButton.styleFrom(
-            foregroundColor: maroon,
-            side: BorderSide(color: maroon),
-          ),
-          child: const Text('Get Rating'),
-        ),
-      ],
+  Widget chip(String label, String category, IconData icon) {
+    return SizedBox(
+      // TWEAK: Purse/Jewellery/Shoes button ki width aur height
+      width: 120,
+      height: 36,
+      child: accessoryButton(label, category, icon),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: WardrobeStore.instance,
-      builder: (context, child) {
-        return ElanPageShell(
-          title: 'Virtual Try On',
-          sidebarIndex: 2,
-          scrollable: true,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Top and jacket selection.
-                Text(
-                  'Tops & Jackets',
-                  style: TextStyle(
-                    color: darkText,
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                clothingCarousel(
-                  itemsOf(['Top', 'Jacket', 'Dress']),
-                ),
+    // TWEAK: poore page ki height. Badi = lamba box, zyada scroll
+    const double pageHeight = 900;
+    // TWEAK: top/bottom cards ki height
+    const double cardHeight = 100;
+    // TWEAK: right side cards ki height
+    const double sideCard = 95;
 
-                const Divider(height: 25),
-
-                // Accessories selection.
-                Wrap(
+    return ElanPageShell(
+      title: 'Virtual Try On',
+      sidebarIndex: 2,
+      scrollable: true,
+      // Full width (ElanPageShell mein maxWidth option chahiye)
+      maxWidth: double.infinity,
+      child: Container(
+        color: beige,
+        width: double.infinity,
+        height: pageHeight,
+        // TWEAK: page ki side spacing (left, top, right, bottom)
+        padding: const EdgeInsets.fromLTRB(48, 8, 48, 10),
+        // Rebuilds when wardrobe items change.
+        child: AnimatedBuilder(
+          animation: WardrobeStore.instance,
+          builder: (context, _) => Column(
+            children: [
+              // TWEAK: 5 = tops mein kitne cards ek saath dikhenge
+              slotRow(itemsOf(['Top', 'Dress']), 5, cardHeight),
+              // TWEAK: 17 = tops ke neeche line ke aas-paas ki jagah
+              const Divider(height: 17, color: Color(0xFF806F68)),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    categoryChip('Purse', 'Bag'),
-                    categoryChip('Jewellery', 'Accessories'),
-                    categoryChip('Shoes', 'Footwear'),
+                    SizedBox(
+                      // TWEAK: left column ki width (right wali bhi same rakho)
+                      width: 120,
+                      child: Column(
+                        children: [
+                          chip('Purse', 'Bag', Icons.shopping_bag),
+                          const SizedBox(height: 10),
+                          chip('Jewellery', 'Accessories',
+                              Icons.diamond_outlined),
+                          const SizedBox(height: 10),
+                          chip('Shoes', 'Footwear', Icons.directions_walk),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: modelPreview()),
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      // TWEAK: right column ki width
+                      width: 120,
+                      child: carousel(itemsOf([selectedAccessory]),
+                          axis: Axis.vertical,
+                          // Card width column se hi aati hai (upar wala 120 badlo)
+                          width: 120,
+                          height: sideCard,
+                          gap: 10),
+                    ),
                   ],
                 ),
-
-                categoryPanel(),
-
-                const SizedBox(height: 15),
-
-                // Main photo / generated result preview.
-                Center(
-                  child: Text(
-                    'Your Virtual Try-On',
-                    style: TextStyle(
-                      color: maroon,
-                      fontSize: 19,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-
-                SizedBox(
-                  height: 430,
-                  child: modelPreview(),
-                ),
-
-                const SizedBox(height: 20),
-
-                // Bottom selection.
-                Text(
-                  'Bottom Wear',
-                  style: TextStyle(
-                    color: darkText,
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-
-                clothingCarousel(itemsOf(['Bottom'])),
-
-                const SizedBox(height: 12),
-
-                // Selected outfit preview.
-                Center(
-                  child: Text(
-                    'Selected Outfit',
-                    style: TextStyle(
-                      color: maroon,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 10),
-
-                Center(child: selectedOutfit()),
-
-                const SizedBox(height: 20),
-
-                actionButtons(),
-
-                const SizedBox(height: 25),
-              ],
-            ),
+              ),
+              const SizedBox(height: 8),
+              // TWEAK: 4 = bottoms mein kitne cards ek saath dikhenge
+              slotRow(itemsOf(['Bottom']), 4, cardHeight),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  SizedBox(
+                      // TWEAK: neeche ke buttons ki width/height (dono mein change karo)
+                      width: 200,
+                      height: 38,
+                      child: footerButton('Save this Look', saveLook)),
+                  SizedBox(
+                      width: 200,
+                      height: 38,
+                      child: footerButton('Get Rating', getRating)),
+                ],
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

@@ -1,8 +1,8 @@
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:elan/theme/app_colors.dart';
 import 'package:elan/pages/sidebar_pg.dart';
+import 'package:elan/data/occassion_opt.dart';
 
 const Color _cardColor = Color(0xFFD9C6BA);
 const Color _fieldColor = Color(0xFFE8DAD0);
@@ -32,10 +32,21 @@ class PlannerSchedulePg extends StatefulWidget {
 class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
   late DateTime startDate;
 
-  final List<TextEditingController> controllers =
+  // Selected event for each day.
+  final List<String?> selectedEvents = List.filled(7, null);
+
+  // Custom event text when Other is selected.
+  final List<TextEditingController> otherControllers =
       List.generate(7, (_) => TextEditingController());
 
   bool get isEditing => widget.initialSchedule.isNotEmpty;
+
+  static const String otherOption = 'Other';
+
+  List<String> get dropdownOptions => [
+        ...OccasionOptions.all,
+        otherOption,
+      ];
 
   @override
   void initState() {
@@ -46,24 +57,39 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
 
     if (widget.initialSchedule.isNotEmpty) {
       final dates = widget.initialSchedule.keys.toList()..sort();
-      startDate = DateTime(dates.first.year, dates.first.month, dates.first.day);
+
+      startDate = DateTime(
+        dates.first.year,
+        dates.first.month,
+        dates.first.day,
+      );
 
       for (int i = 0; i < 7; i++) {
         final date = dateAt(i);
-        controllers[i].text = widget.initialSchedule.entries
+
+        final existingEvent = widget.initialSchedule.entries
             .where((entry) =>
                 entry.key.year == date.year &&
                 entry.key.month == date.month &&
                 entry.key.day == date.day)
             .map((entry) => entry.value)
-            .firstOrNull ?? '';
+            .firstOrNull;
+
+        if (existingEvent != null) {
+          if (dropdownOptions.contains(existingEvent)) {
+            selectedEvents[i] = existingEvent;
+          } else {
+            selectedEvents[i] = otherOption;
+            otherControllers[i].text = existingEvent;
+          }
+        }
       }
     }
   }
 
   @override
   void dispose() {
-    for (final controller in controllers) {
+    for (final controller in otherControllers) {
       controller.dispose();
     }
     super.dispose();
@@ -87,11 +113,11 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
 
     final newStart = DateTime(picked.year, picked.month, picked.day);
 
-    // Preserve existing event text when the start date changes.
     final oldEntries = <DateTime, String>{};
+
     for (int i = 0; i < 7; i++) {
-      final text = controllers[i].text.trim();
-      if (text.isNotEmpty) oldEntries[dateAt(i)] = text;
+      final event = getEventText(i);
+      if (event.isNotEmpty) oldEntries[dateAt(i)] = event;
     }
 
     setState(() {
@@ -99,25 +125,59 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
 
       for (int i = 0; i < 7; i++) {
         final date = dateAt(i);
-        controllers[i].text = oldEntries.entries
-                .where((entry) =>
-                    entry.key.year == date.year &&
-                    entry.key.month == date.month &&
-                    entry.key.day == date.day)
-                .map((entry) => entry.value)
-                .firstOrNull ??
-            '';
+
+        final existingEvent = oldEntries.entries
+            .where((entry) =>
+                entry.key.year == date.year &&
+                entry.key.month == date.month &&
+                entry.key.day == date.day)
+            .map((entry) => entry.value)
+            .firstOrNull;
+
+        selectedEvents[i] = null;
+        otherControllers[i].clear();
+
+        if (existingEvent != null) {
+          if (dropdownOptions.contains(existingEvent)) {
+            selectedEvents[i] = existingEvent;
+          } else {
+            selectedEvents[i] = otherOption;
+            otherControllers[i].text = existingEvent;
+          }
+        }
       }
     });
+  }
+
+  String getEventText(int index) {
+    final selected = selectedEvents[index];
+
+    if (selected == null) return '';
+
+    if (selected == otherOption) {
+      return otherControllers[index].text.trim();
+    }
+
+    return selected;
   }
 
   void save() {
     final Map<DateTime, String> schedule = {};
 
     for (int i = 0; i < 7; i++) {
-      final text = controllers[i].text.trim();
-      if (text.isNotEmpty) {
-        schedule[dateAt(i)] = text;
+      final event = getEventText(i);
+
+      if (selectedEvents[i] == otherOption && event.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Enter the event for ${_weekdays[dateAt(i).weekday - 1]}.'),
+          ),
+        );
+        return;
+      }
+
+      if (event.isNotEmpty) {
+        schedule[dateAt(i)] = event;
       }
     }
 
@@ -145,18 +205,21 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
                 padding: const EdgeInsets.all(24),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 650),
+                    constraints: const BoxConstraints(maxWidth: 750),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          isEditing ? 'Change your schedule' : 'Plan your week',
+                          isEditing
+                              ? 'Change your schedule'
+                              : 'Plan your week',
                           style: const TextStyle(
                             fontFamily: 'Gelasio',
                             fontSize: 22,
                             fontStyle: FontStyle.italic,
                           ),
                         ),
+
                         const SizedBox(height: 18),
 
                         InkWell(
@@ -169,10 +232,14 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
                             ),
                             child: Row(
                               children: [
-                                const Icon(Icons.calendar_month,
-                                    color: Appcolors.maroon),
+                                const Icon(
+                                  Icons.calendar_month,
+                                  color: Appcolors.maroon,
+                                ),
                                 const SizedBox(width: 10),
-                                Expanded(child: Text('Start date: ${label(startDate)}')),
+                                Expanded(
+                                  child: Text('Start date: ${label(startDate)}'),
+                                ),
                                 const Text(
                                   'change',
                                   style: TextStyle(
@@ -184,41 +251,77 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
                             ),
                           ),
                         ),
+
                         const SizedBox(height: 18),
 
                         for (int i = 0; i < 7; i++)
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Row(
+                            padding: const EdgeInsets.only(bottom: 14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                SizedBox(
-                                  width: 170,
-                                  child: Text(
-                                    label(dateAt(i)),
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
+                                Text(
+                                  label(dateAt(i)),
+                                  style: const TextStyle(fontSize: 12),
                                 ),
-                                Expanded(
-                                  child: TextField(
-                                    controller: controllers[i],
+
+                                const SizedBox(height: 6),
+
+                                DropdownButtonFormField<String>(
+                                  value: selectedEvents[i],
+                                  isExpanded: true,
+                                  decoration: InputDecoration(
+                                    hintText: 'Select an event',
+                                    filled: true,
+                                    fillColor: _fieldColor,
+                                    isDense: true,
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                      borderSide: BorderSide.none,
+                                    ),
+                                  ),
+                                  items: dropdownOptions.map((event) {
+                                    return DropdownMenuItem<String>(
+                                      value: event,
+                                      child: Text(
+                                        event,
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                    );
+                                  }).toList(),
+                                  onChanged: (value) {
+                                    setState(() {
+                                      selectedEvents[i] = value;
+
+                                      if (value != otherOption) {
+                                        otherControllers[i].clear();
+                                      }
+                                    });
+                                  },
+                                ),
+
+                                if (selectedEvents[i] == otherOption) ...[
+                                  const SizedBox(height: 8),
+                                  TextField(
+                                    controller: otherControllers[i],
                                     decoration: InputDecoration(
-                                      hintText: 'e.g. College, Date night, Wedding',
-                                      hintStyle: const TextStyle(fontSize: 11),
-                                      isDense: true,
+                                      hintText: 'Enter your event',
                                       filled: true,
                                       fillColor: _fieldColor,
+                                      isDense: true,
                                       border: OutlineInputBorder(
                                         borderRadius: BorderRadius.circular(8),
                                         borderSide: BorderSide.none,
                                       ),
                                     ),
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                           ),
 
                         const SizedBox(height: 16),
+
                         Center(
                           child: ElevatedButton(
                             onPressed: save,
@@ -248,6 +351,7 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
     );
   }
 }
+
 extension FirstOrNullExtension<T> on Iterable<T> {
   T? get firstOrNull => isEmpty ? null : first;
 }

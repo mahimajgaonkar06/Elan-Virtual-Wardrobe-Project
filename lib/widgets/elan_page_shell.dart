@@ -16,6 +16,7 @@ class ElanPageShell extends StatelessWidget {
   final bool showBack; // sub pages ke liye back arrow
   final Widget? trailing;
   final bool scrollable; // false = child ko pura area do (grid ke liye)
+  final double maxWidth;
 
   const ElanPageShell({
     super.key,
@@ -26,6 +27,7 @@ class ElanPageShell extends StatelessWidget {
     this.showBack = false,
     this.trailing,
     this.scrollable = true,
+    this.maxWidth = 680,
   });
 
   @override
@@ -79,10 +81,10 @@ class ElanPageShell extends StatelessWidget {
                 Expanded(
                   child: scrollable
                       ? SingleChildScrollView(
-                          padding: const EdgeInsets.all(20),
+                          padding: EdgeInsets.all(maxWidth == double.infinity ? 0 : 20),
                           child: Center(
                             child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 680),
+                              constraints: BoxConstraints(maxWidth: maxWidth), // const hata diya
                               child: child,
                             ),
                           ),

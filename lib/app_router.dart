@@ -69,6 +69,7 @@ class AuthNotifier extends ChangeNotifier {
             .select('role')
             .eq('user_id', u.id)
             .single();
+
         role = p['role'] as String;
       } catch (_) {
         role = 'user';
@@ -129,12 +130,12 @@ final router = GoRouter(
     final isAdminArea =
         path.startsWith('/admin') && path != '/admin-login';
 
-    // Logged out
+    // Logged-out users
     if (!loggedIn) {
       return isAdminArea ? '/admin-login' : null;
     }
 
-    // Role loading
+    // Wait until the user's role is loaded
     if (role == null) {
       return path == '/loading' ? null : '/loading';
     }
@@ -159,7 +160,6 @@ final router = GoRouter(
   },
 
   routes: [
-
     // Landing
     GoRoute(
       path: '/',
@@ -194,12 +194,28 @@ final router = GoRouter(
     GoRoute(
       path: '/palette',
       builder: (context, state) {
-        final data = state.extra as Map<String, dynamic>;
+        final extra = state.extra;
+
+        // Prevent crash if palette data is missing
+        if (extra is! Map<String, dynamic> ||
+            extra['gender'] is! String ||
+            extra['bodyShape'] is! String ||
+            extra['palette'] is! List) {
+          return const Scaffold(
+            body: Center(
+              child: Text('Palette data not found. Please analyse your profile again.'),
+            ),
+          );
+        }
+
+        final colors = (extra['palette'] as List)
+            .whereType<Color>()
+            .toList();
 
         return PalettePage(
-          gender: data['gender'] as String,
-          bodyShape: data['bodyShape'] as String,
-          palette: List<Color>.from(data['palette'] as List),
+          gender: extra['gender'] as String,
+          bodyShape: extra['bodyShape'] as String,
+          palette: colors,
         );
       },
     ),
@@ -212,11 +228,14 @@ final router = GoRouter(
 
     // Planner schedule
     GoRoute(
-    path: '/planner',
-    builder: (context, state) {
-      final schedule = state.extra as Map<DateTime, String>? ?? {};
+      path: '/planner',
+      builder: (context, state) {
+        final schedule =
+            state.extra as Map<DateTime, String>? ?? {};
 
-      return PlannerSchedulePg(initialSchedule: schedule);
+        return PlannerSchedulePg(
+          initialSchedule: schedule,
+        );
       },
     ),
 
@@ -224,21 +243,23 @@ final router = GoRouter(
     GoRoute(
       path: '/loading-flow',
       builder: (context, state) {
-        final schedule = state.extra as Map<DateTime, String>? ?? {};
+        final schedule =
+            state.extra as Map<DateTime, String>? ?? {};
 
-      return LoadingFlowPg(schedule: schedule);
-    },
-  ),
+        return LoadingFlowPg(schedule: schedule);
+      },
+    ),
 
     // Generated outfits
     GoRoute(
-  path: '/planner-outfits',
-  builder: (context, state) {
-    final schedule = state.extra as Map<DateTime, String>? ?? {};
+      path: '/planner-outfits',
+      builder: (context, state) {
+        final schedule =
+            state.extra as Map<DateTime, String>? ?? {};
 
-    return PlannerPg(schedule: schedule);
-  },
-),
+        return PlannerPg(schedule: schedule);
+      },
+    ),
 
     // Saved Looks
     GoRoute(
@@ -301,7 +322,7 @@ final router = GoRouter(
       builder: (context, state) => const ReportProblemPg(),
     ),
 
-    // Wardrobe entry - Add Item
+    // Wardrobe entry
     GoRoute(
       path: '/wardrobe',
       builder: (context, state) => const AddItemPage(),
@@ -309,8 +330,8 @@ final router = GoRouter(
 
     // Actual Wardrobe View
     GoRoute(
-    path: '/wardrobe-view',
-    builder: (context, state) => const WardrobePage(),
+      path: '/wardrobe-view',
+      builder: (context, state) => const WardrobePage(),
     ),
 
     // Add Item

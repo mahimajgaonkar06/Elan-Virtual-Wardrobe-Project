@@ -9,6 +9,7 @@ import 'package:elan/theme/app_colors.dart';
 import 'package:elan/widgets/elan_page_shell.dart';
 import 'package:elan/data/profile_store.dart';
 import 'package:elan/supabase_client.dart';
+import 'package:elan/services/color_analysis_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -20,6 +21,7 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   final ProfileStore _store = ProfileStore.instance;
+  final ColorAnalysisService _colorService = ColorAnalysisService();
 
   Uint8List? photoBytes;
 
@@ -30,6 +32,19 @@ class _ProfilePageState extends State<ProfilePage> {
   bool savingProfile = false;
   bool photoLoading = true;
   bool photoSaving = false;
+  bool analyzingColor = false;
+
+  // These colours are replaced by the actual API result after analysis.
+  List<Color> palette = const [
+    Color(0xFF4B0710),
+    Color(0xFF6D4738),
+    Color(0xFF585F86),
+    Color(0xFF0B4B60),
+    Color(0xFFC4A2C1),
+    Color(0xFF352B21),
+    Color(0xFF383838),
+    Color(0xFF174827),
+  ];
 
   final height = TextEditingController();
   final weight = TextEditingController();
@@ -40,17 +55,6 @@ class _ProfilePageState extends State<ProfilePage> {
 
   // Supabase storage bucket.
   static const String photoBucket = 'profile_photos';
-
-  final List<Color> palette = const [
-    Color(0xFF4B0710),
-    Color.fromARGB(255, 109, 71, 56),
-    Color.fromARGB(255, 88, 95, 134),
-    Color.fromARGB(255, 11, 75, 96),
-    Color.fromARGB(255, 196, 162, 193),
-    Color.fromARGB(255, 53, 43, 33),
-    Color(0xFF383838),
-    Color.fromARGB(255, 23, 72, 39),
-  ];
 
   @override
   void initState() {
@@ -171,6 +175,23 @@ class _ProfilePageState extends State<ProfilePage> {
     _store.hip = hip.text;
   }
 
+  // Convert backend hex colours into Flutter Color objects.
+  List<Color> _getColorsFromAnalysis(Map<String, dynamic> data) {
+    final paletteData =
+        data['palette'] as Map<String, dynamic>;
+
+    final colors =
+        paletteData['recommended_colors'] as List<dynamic>;
+
+    return colors.map((item) {
+      final hex = item['hex'].toString().replaceAll('#', '');
+
+      return Color(
+        int.parse('FF$hex', radix: 16),
+      );
+    }).toList();
+  }
+
   // Detect image type.
   String _getImageExtension(Uint8List bytes) {
     if (bytes.length >= 3 &&
@@ -252,6 +273,9 @@ class _ProfilePageState extends State<ProfilePage> {
 
       await _uploadPhotoToDb(bytes);
 
+      // New photo means the previous colour analysis is outdated.
+      await _colorService.deleteSavedAnalysis();
+
       if (!mounted) return;
 
       setState(() {
@@ -309,6 +333,9 @@ class _ProfilePageState extends State<ProfilePage> {
       await supabase.storage
           .from(photoBucket)
           .remove(['${user.id}/face.jpg']);
+
+      // Remove the saved analysis as well.
+      await _colorService.deleteSavedAnalysis();
 
       if (!mounted) return;
 
@@ -377,8 +404,10 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  // Calculate body shape and save profile.
+  // Calculate body shape, call colour analysis API and open Palette page.
   Future<void> getPalette() async {
+    if (savingProfile) return;
+
     if (photoBytes == null) {
       _snack('Please upload your face photograph first.');
       return;
@@ -401,6 +430,7 @@ class _ProfilePageState extends State<ProfilePage> {
       return;
     }
 
+    // Calculate body shape using the existing measurement logic.
     String result;
 
     final largest = [
@@ -426,22 +456,63 @@ class _ProfilePageState extends State<ProfilePage> {
 
     setState(() {
       bodyShape = result;
-      showResults = true;
       savingProfile = true;
+      analyzingColor = true;
     });
 
     try {
+      // Save body measurements and body shape first.
       await _saveToDb();
+
+      // Check whether colour analysis is already saved in Supabase.
+      Map<String, dynamic>? analysisData =
+          await _colorService.getSavedAnalysis();
+
+      // If no saved result exists, call the FastAPI endpoint.
+      if (analysisData == null) {
+        analysisData = await _colorService.analyzeColor(photoBytes!);
+
+        // Save the new result for future use.
+        await _colorService.saveAnalysis(analysisData);
+      }
+
+      // Convert backend hex codes into Flutter colours.
+      final generatedColors = _getColorsFromAnalysis(analysisData);
+
+      if (generatedColors.isEmpty) {
+        throw Exception('No recommended colours were returned.');
+      }
 
       if (!mounted) return;
 
+      setState(() {
+        palette = generatedColors;
+        showResults = true;
+      });
+
       _updateStore();
-      _snack('Profile saved successfully!');
+
+      _snack('Profile and colour analysis completed!');
+
+      // Pass the generated colours to the existing Palette page.
+      context.go(
+        '/palette',
+        extra: {
+          'gender': gender,
+          'bodyShape': bodyShape,
+          'palette': generatedColors,
+        },
+      );
     } catch (e) {
-      _snack('Profile could not be saved: $e');
+      if (!mounted) return;
+
+      _snack('Could not complete analysis: $e');
     } finally {
       if (mounted) {
-        setState(() => savingProfile = false);
+        setState(() {
+          savingProfile = false;
+          analyzingColor = false;
+        });
       }
     }
   }
@@ -794,7 +865,11 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                     ),
                     child: Text(
-                      savingProfile ? 'Saving Profile...' : 'Get My Palette',
+                      analyzingColor
+                          ? 'Analysing Your Colours...'
+                          : savingProfile
+                              ? 'Saving Profile...'
+                              : 'Get My Palette',
                     ),
                   ),
                 ),

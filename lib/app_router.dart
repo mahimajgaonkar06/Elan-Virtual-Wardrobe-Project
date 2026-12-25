@@ -67,9 +67,8 @@ class AuthNotifier extends ChangeNotifier {
         final p = await _db
             .from('profiles')
             .select('role')
-            .eq('id', u.id)
+            .eq('user_id', u.id)
             .single();
-
         role = p['role'] as String;
       } catch (_) {
         role = 'user';

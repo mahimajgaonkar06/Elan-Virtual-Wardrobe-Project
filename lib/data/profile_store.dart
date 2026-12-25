@@ -1,12 +1,14 @@
+
 import 'dart:typed_data';
 
-/// Profile page ka data yahan rehta hai, taaki tab switch karne pe
-/// (Profile -> Wardrobe -> Profile) data na jaye.
+/// Stores profile data locally while navigating between pages.
 class ProfileStore {
   ProfileStore._();
+
   static final ProfileStore instance = ProfileStore._();
 
   Uint8List? photoBytes;
+
   String gender = 'Female';
   String height = '';
   String weight = '';
@@ -14,16 +16,18 @@ class ProfileStore {
   String bust = '';
   String shoulder = '';
   String hip = '';
+
   String bodyShape = '';
+
   bool showResults = false;
 
-  /// true = is login session me Supabase se profile load ho chuka hai.
+  // True when profile data has been loaded in this login session.
   bool loaded = false;
 
-  /// Sirf local cache saaf karta hai (Supabase ka data safe rehta hai).
-  /// Logout pe call karna, taaki agle user ko pichle ka data na dikhe.
+  // Clear local cache on logout. Supabase data remains safe.
   void clear() {
     photoBytes = null;
+
     gender = 'Female';
     height = '';
     weight = '';
@@ -31,6 +35,7 @@ class ProfileStore {
     bust = '';
     shoulder = '';
     hip = '';
+
     bodyShape = '';
     showResults = false;
     loaded = false;

@@ -1,3 +1,4 @@
+
 import 'dart:typed_data';
 
 // Represents one clothing item in the wardrobe.
@@ -7,8 +8,7 @@ class ClothingItem {
   final String category;
   final String description;
 
-  // Occasions where this clothing item can be worn.
-  // Defaults to an empty list for older saved items.
+  // Occasions saved for this clothing item.
   final List<String> suitableFor;
 
   ClothingItem({

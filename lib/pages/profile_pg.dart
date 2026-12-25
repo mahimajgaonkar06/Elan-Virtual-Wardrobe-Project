@@ -21,7 +21,6 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   final ProfileStore _store = ProfileStore.instance;
 
-  // Stores the uploaded full-body photograph.
   Uint8List? photoBytes;
 
   String gender = 'Female';
@@ -29,6 +28,8 @@ class _ProfilePageState extends State<ProfilePage> {
 
   bool showResults = false;
   bool savingProfile = false;
+  bool photoLoading = true;
+  bool photoSaving = false;
 
   final height = TextEditingController();
   final weight = TextEditingController();
@@ -37,7 +38,9 @@ class _ProfilePageState extends State<ProfilePage> {
   final shoulder = TextEditingController();
   final hip = TextEditingController();
 
-  // Edit these colours whenever you want.
+  // Supabase storage bucket.
+  static const String photoBucket = 'profile_photos';
+
   final List<Color> palette = const [
     Color(0xFF4B0710),
     Color.fromARGB(255, 109, 71, 56),
@@ -53,7 +56,6 @@ class _ProfilePageState extends State<ProfilePage> {
   void initState() {
     super.initState();
 
-    // Restore previously entered profile information.
     photoBytes = _store.photoBytes;
     gender = _store.gender;
     bodyShape = _store.bodyShape;
@@ -66,22 +68,33 @@ class _ProfilePageState extends State<ProfilePage> {
     shoulder.text = _store.shoulder;
     hip.text = _store.hip;
 
-    // Load saved profile from Supabase if needed.
-    if (!_store.loaded) {
+    if (_store.loaded) {
+      photoLoading = false;
+    } else {
       _loadFromDb();
     }
   }
 
-  String _fmt(dynamic v) {
-    if (v == null) return '';
-    final n = v as num;
-    return n == n.truncate() ? n.truncate().toString() : n.toString();
+  String _fmt(dynamic value) {
+    if (value == null) return '';
+
+    if (value is num) {
+      return value == value.truncate()
+          ? value.truncate().toString()
+          : value.toString();
+    }
+
+    return value.toString();
   }
 
-  // Load saved profile details and full-body photograph.
+  // Load profile details and saved face photo.
   Future<void> _loadFromDb() async {
     final user = supabase.auth.currentUser;
-    if (user == null) return;
+
+    if (user == null) {
+      if (mounted) setState(() => photoLoading = false);
+      return;
+    }
 
     try {
       final row = await supabase
@@ -89,26 +102,22 @@ class _ProfilePageState extends State<ProfilePage> {
           .select(
             'gender, height, weight, waist, bust, shoulder, hip, body_shape',
           )
-          .eq('id', user.id)
+          .eq('user_id', user.id)
           .maybeSingle();
 
       Uint8List? photo;
 
       try {
-        // Keep the existing storage path for compatibility.
-        // Tanvi can coordinate a new path when backend integration happens.
         photo = await supabase.storage
-            .from('profile-photos')
+            .from(photoBucket)
             .download('${user.id}/face.jpg');
       } catch (_) {
-        // No photograph has been uploaded yet.
+        photo = null;
       }
 
       if (!mounted) return;
 
       _store.loaded = true;
-
-      if (row == null && photo == null) return;
 
       setState(() {
         if (row != null) {
@@ -133,47 +142,22 @@ class _ProfilePageState extends State<ProfilePage> {
           }
         }
 
-        if (photo != null) {
-          photoBytes = photo;
-        }
+        photoBytes = photo;
+        photoLoading = false;
+        _store.photoBytes = photo;
       });
+
+      _updateStore();
     } catch (e) {
-      debugPrint('Profile loading error: $e');
+      if (!mounted) return;
+
+      setState(() => photoLoading = false);
+      _snack('Profile loading error: $e');
     }
   }
 
-  // Save profile details and photograph to Supabase.
-  Future<void> _saveToDb() async {
-    final user = supabase.auth.currentUser;
-    if (user == null) return;
-
-    try {
-      await supabase.from('profiles').update({
-        'gender': gender,
-        'height': double.tryParse(height.text),
-        'weight': double.tryParse(weight.text),
-        'waist': double.tryParse(waist.text),
-        'bust': double.tryParse(bust.text),
-        'shoulder': double.tryParse(shoulder.text),
-        'hip': double.tryParse(hip.text),
-        'body_shape': bodyShape,
-      }).eq('id', user.id);
-
-      if (photoBytes != null) {
-        await supabase.storage.from('profile-photos').uploadBinary(
-          '${user.id}/face.jpg',
-          photoBytes!,
-          fileOptions: const FileOptions(upsert: true),
-        );
-      }
-    } catch (e) {
-      _snack('Profile could not be saved: $e');
-    }
-  }
-
-  @override
-  void dispose() {
-    // Preserve the profile data when navigating to another page.
+  // Keep local profile cache updated.
+  void _updateStore() {
     _store.photoBytes = photoBytes;
     _store.gender = gender;
     _store.bodyShape = bodyShape;
@@ -185,6 +169,195 @@ class _ProfilePageState extends State<ProfilePage> {
     _store.bust = bust.text;
     _store.shoulder = shoulder.text;
     _store.hip = hip.text;
+  }
+
+  // Detect image type.
+  String _getImageExtension(Uint8List bytes) {
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xFF &&
+        bytes[1] == 0xD8 &&
+        bytes[2] == 0xFF) {
+      return 'jpg';
+    }
+
+    if (bytes.length >= 8 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47) {
+      return 'png';
+    }
+
+    if (bytes.length >= 12 &&
+        String.fromCharCodes(bytes.sublist(0, 4)) == 'RIFF' &&
+        String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP') {
+      return 'webp';
+    }
+
+    throw Exception('Please select a valid JPG, PNG or WEBP image.');
+  }
+
+  String _getContentType(String extension) {
+    switch (extension) {
+      case 'jpg':
+        return 'image/jpeg';
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      default:
+        throw Exception('Unsupported image format.');
+    }
+  }
+
+  // Upload face photo to Supabase Storage.
+  Future<void> _uploadPhotoToDb(Uint8List bytes) async {
+    final user = supabase.auth.currentUser;
+
+    if (user == null) {
+      throw Exception('Please log in first.');
+    }
+
+    final extension = _getImageExtension(bytes);
+
+    await supabase.storage.from(photoBucket).uploadBinary(
+      '${user.id}/face.jpg',
+      bytes,
+      fileOptions: FileOptions(
+        upsert: true,
+        contentType: _getContentType(extension),
+      ),
+    );
+  }
+
+  // Pick and save face photo.
+  Future<void> uploadPhoto() async {
+    if (photoSaving) return;
+
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        withData: true,
+      );
+
+      if (result == null || result.files.single.bytes == null) return;
+
+      final bytes = result.files.single.bytes!;
+
+      _getImageExtension(bytes);
+
+      if (!mounted) return;
+
+      setState(() => photoSaving = true);
+
+      await _uploadPhotoToDb(bytes);
+
+      if (!mounted) return;
+
+      setState(() {
+        photoBytes = bytes;
+        showResults = false;
+        photoSaving = false;
+      });
+
+      _updateStore();
+
+      _snack('Face photo saved successfully!');
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => photoSaving = false);
+      _snack('Photo upload failed: $e');
+    }
+  }
+
+  // Delete face photo.
+  Future<void> deletePhoto() async {
+    if (photoSaving || photoBytes == null) return;
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Face Photo?'),
+        content: const Text(
+          'Are you sure you want to delete your saved face photo?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      final user = supabase.auth.currentUser;
+
+      if (user == null) {
+        throw Exception('Please log in first.');
+      }
+
+      setState(() => photoSaving = true);
+
+      await supabase.storage
+          .from(photoBucket)
+          .remove(['${user.id}/face.jpg']);
+
+      if (!mounted) return;
+
+      setState(() {
+        photoBytes = null;
+        showResults = false;
+        photoSaving = false;
+      });
+
+      _updateStore();
+
+      _snack('Face photo deleted successfully.');
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => photoSaving = false);
+      _snack('Could not delete photo: $e');
+    }
+  }
+
+  // Save profile details. Creates a row if one doesn't exist.
+  Future<void> _saveToDb() async {
+    final user = supabase.auth.currentUser;
+
+    if (user == null) {
+      throw Exception('Please log in first.');
+    }
+
+    await supabase.from('profiles').upsert(
+      {
+        'user_id': user.id,
+        'gender': gender,
+        'height': double.tryParse(height.text),
+        'weight': double.tryParse(weight.text),
+        'waist': double.tryParse(waist.text),
+        'bust': double.tryParse(bust.text),
+        'shoulder': double.tryParse(shoulder.text),
+        'hip': double.tryParse(hip.text),
+        'body_shape': bodyShape,
+      },
+      onConflict: 'user_id',
+    );
+
+    _store.loaded = true;
+  }
+
+  @override
+  void dispose() {
+    _updateStore();
 
     height.dispose();
     weight.dispose();
@@ -204,33 +377,13 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  // Select a full-body photograph from the device.
-  Future<void> uploadPhoto() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      withData: true,
-    );
-
-    if (!mounted) return;
-
-    if (result != null && result.files.single.bytes != null) {
-      setState(() {
-        photoBytes = result.files.single.bytes;
-        showResults = false;
-      });
-    }
-  }
-
-  // Validate measurements and calculate the body shape.
-  // Actual full-body photo validation will be handled by Tanvi's backend.
+  // Calculate body shape and save profile.
   Future<void> getPalette() async {
-    // 1. Full-body photograph is compulsory.
     if (photoBytes == null) {
-      _snack('Please upload your full-body photograph first.');
+      _snack('Please upload your face photograph first.');
       return;
     }
 
-    // 2. All six measurements are compulsory.
     final h = double.tryParse(height.text) ?? 0;
     final w = double.tryParse(weight.text) ?? 0;
     final waistValue = double.tryParse(waist.text) ?? 0;
@@ -248,7 +401,6 @@ class _ProfilePageState extends State<ProfilePage> {
       return;
     }
 
-    // 3. Calculate body shape using measurements.
     String result;
 
     final largest = [
@@ -259,23 +411,16 @@ class _ProfilePageState extends State<ProfilePage> {
 
     final waistRatio = waistValue / largest;
 
-    // Hourglass: balanced bust and hips with a defined waist.
     if ((bustValue - hipValue).abs() / largest <= 0.05 &&
         waistRatio <= 0.75) {
       result = 'Hourglass';
-    }
-    // Pear: hips are wider than bust and shoulders.
-    else if (hipValue > bustValue * 1.05 &&
+    } else if (hipValue > bustValue * 1.05 &&
         hipValue > shoulderValue * 1.05) {
       result = 'Pear';
-    }
-    // Inverted Triangle: shoulders or bust are wider than hips.
-    else if (shoulderValue > hipValue * 1.05 ||
+    } else if (shoulderValue > hipValue * 1.05 ||
         bustValue > hipValue * 1.05) {
       result = 'Inverted Triangle';
-    }
-    // Remaining proportions.
-    else {
+    } else {
       result = 'Rectangle';
     }
 
@@ -285,17 +430,22 @@ class _ProfilePageState extends State<ProfilePage> {
       savingProfile = true;
     });
 
-    // Save the profile after calculating the result.
-    await _saveToDb();
+    try {
+      await _saveToDb();
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    setState(() {
-      savingProfile = false;
-    });
+      _updateStore();
+      _snack('Profile saved successfully!');
+    } catch (e) {
+      _snack('Profile could not be saved: $e');
+    } finally {
+      if (mounted) {
+        setState(() => savingProfile = false);
+      }
+    }
   }
 
-  // Image filename changes according to gender and body shape.
   String get bodyShapeImage {
     final genderPrefix = gender == 'Male' ? 'male' : 'female';
     final shapeName = bodyShape.toLowerCase().replaceAll(' ', '');
@@ -303,7 +453,6 @@ class _ProfilePageState extends State<ProfilePage> {
     return 'assets/images/${genderPrefix}_$shapeName.png';
   }
 
-  // Body-shape descriptions.
   String get bodyShapeDescription {
     switch (bodyShape) {
       case 'Hourglass':
@@ -319,7 +468,6 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
-  // Style highlights change according to the calculated shape.
   List<String> get styleHighlights {
     switch (bodyShape) {
       case 'Hourglass':
@@ -366,6 +514,41 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
+  // Photo controls.
+  Widget _photoManagementButtons() {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        ElevatedButton.icon(
+          onPressed: photoSaving ? null : uploadPhoto,
+          icon: Icon(
+            photoBytes == null ? Icons.upload : Icons.edit_outlined,
+            size: 18,
+          ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Appcolors.button1,
+            foregroundColor: Colors.white,
+          ),
+          label: Text(
+            photoBytes == null ? 'Upload Face Photo' : 'Replace Photo',
+          ),
+        ),
+        if (photoBytes != null)
+          OutlinedButton.icon(
+            onPressed: photoSaving ? null : deletePhoto,
+            icon: const Icon(Icons.delete_outline, size: 18),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Appcolors.maroon,
+              side: const BorderSide(color: Appcolors.maroon),
+            ),
+            label: const Text('Delete Photo'),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ElanPageShell(
@@ -380,13 +563,12 @@ class _ProfilePageState extends State<ProfilePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // FULL-BODY PHOTO UPLOAD SECTION.
                 Center(
                   child: RichText(
                     text: const TextSpan(
                       children: [
                         TextSpan(
-                          text: 'Upload Your Full-Body Photo ',
+                          text: 'Upload Your Face Photo ',
                           style: TextStyle(
                             color: Colors.black,
                             fontSize: 20,
@@ -408,7 +590,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
                 const Center(
                   child: Text(
-                    'Stand straight and face the camera. Your complete body should be visible, from head to toe.',
+                    'Face the camera directly. Keep your head straight and make sure your face is clearly visible.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12,
@@ -421,7 +603,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
                 const Center(
                   child: Text(
-                    'Use good lighting. Avoid filters, cropped photos and objects blocking your body.',
+                    'Use good lighting. Avoid tilted photos, filters, shadows and objects covering your face.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 11,
@@ -432,13 +614,13 @@ class _ProfilePageState extends State<ProfilePage> {
 
                 const SizedBox(height: 16),
 
-                // Rectangular preview suitable for a full-body photograph.
+                // Face photo preview.
                 Center(
                   child: GestureDetector(
-                    onTap: uploadPhoto,
+                    onTap: photoSaving ? null : uploadPhoto,
                     child: Container(
                       width: 180,
-                      height: 240,
+                      height: 180,
                       decoration: BoxDecoration(
                         color: const Color(0xFFE2E2E2),
                         borderRadius: BorderRadius.circular(14),
@@ -447,55 +629,50 @@ class _ProfilePageState extends State<ProfilePage> {
                           width: 1.5,
                         ),
                       ),
-                      child: photoBytes != null
-                          ? ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: Image.memory(
-                                photoBytes!,
-                                fit: BoxFit.contain,
-                              ),
+                      child: photoLoading
+                          ? const Center(
+                              child: CircularProgressIndicator(),
                             )
-                          : const Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.add_a_photo_outlined,
-                                  size: 48,
-                                  color: Appcolors.maroon,
-                                ),
-                                SizedBox(height: 10),
-                                Text(
-                                  'Full-body photo',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: Colors.black54,
+                          : photoBytes != null
+                              ? ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Image.memory(
+                                    photoBytes!,
+                                    fit: BoxFit.cover,
                                   ),
+                                )
+                              : const Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.add_a_photo_outlined,
+                                      size: 48,
+                                      color: Appcolors.maroon,
+                                    ),
+                                    SizedBox(height: 10),
+                                    Text(
+                                      'Face photo',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: Colors.black54,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
                     ),
                   ),
                 ),
 
                 const SizedBox(height: 12),
 
-                Center(
-                  child: ElevatedButton.icon(
-                    onPressed: uploadPhoto,
-                    icon: const Icon(Icons.upload),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Appcolors.button1,
-                      foregroundColor: Colors.white,
-                    ),
-                    label: Text(
-                      photoBytes == null ? 'Upload Photo' : 'Change Photo',
-                    ),
-                  ),
-                ),
+                if (photoSaving)
+                  const Center(child: CircularProgressIndicator())
+                else
+                  _photoManagementButtons(),
 
                 const SizedBox(height: 24),
 
-                // GENDER SELECTION.
+                // Gender selection.
                 RichText(
                   text: const TextSpan(
                     children: [
@@ -543,6 +720,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                 gender = newValue!;
                                 showResults = false;
                               });
+                              _updateStore();
                             },
                           ),
                           Text(
@@ -557,7 +735,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
                 const SizedBox(height: 15),
 
-                // MEASUREMENT FIELDS.
+                // Measurement fields.
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
@@ -604,7 +782,6 @@ class _ProfilePageState extends State<ProfilePage> {
 
                 const SizedBox(height: 20),
 
-                // GET PALETTE BUTTON.
                 Center(
                   child: ElevatedButton(
                     onPressed: savingProfile ? null : getPalette,
@@ -622,11 +799,10 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                 ),
 
-                // RESULTS APPEAR BELOW THE FORM.
+                // Results.
                 if (showResults) ...[
                   const SizedBox(height: 20),
 
-                  // COLOUR PALETTE.
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 20,
@@ -662,7 +838,6 @@ class _ProfilePageState extends State<ProfilePage> {
 
                   const SizedBox(height: 25),
 
-                  // BODY SHAPE RESULT CARD.
                   Container(
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
@@ -676,7 +851,6 @@ class _ProfilePageState extends State<ProfilePage> {
                         return Row(
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            // BODY SHAPE IMAGE.
                             Container(
                               width: imageWidth,
                               height: 400,
@@ -701,7 +875,6 @@ class _ProfilePageState extends State<ProfilePage> {
 
                             const SizedBox(width: 18),
 
-                            // BODY SHAPE DETAILS.
                             Expanded(
                               child: Column(
                                 children: [
@@ -838,7 +1011,7 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  // Reusable measurement input field.
+  // Reusable measurement field.
   Widget _measurementField(
     String label,
     TextEditingController controller,

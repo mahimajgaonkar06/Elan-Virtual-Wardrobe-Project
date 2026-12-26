@@ -6,7 +6,7 @@
 -- Includes:
 -- 1. Admin role and profile fields
 -- 2. Feedbacks table
--- 3. Tickets table
+-- . Tickets table
 -- 4. Admin verification function
 -- 5. Row Level Security policies
 -- 6. Supabase Realtime
@@ -21,7 +21,7 @@
 
 
 -- =====================================================
--- 1. PROFILES TABLE: ADMIN ROLE
+-- 1. PROFILE3S TABLE: ADMIN ROLE
 -- =====================================================
 
 ALTER TABLE public.profiles

@@ -31,3 +31,19 @@ supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 # mixed into our shared "supabase" connection above.
 def new_supabase_client() -> Client:
     return create_client(SUPABASE_URL, SUPABASE_KEY)
+def get_user_supabase_client(access_token: str) -> Client:
+    """
+    Creates a Supabase client for the currently logged-in user.
+    Uses the publishable key and user's access token.
+    """
+
+    publishable_key = os.getenv("SUPABASE_PUBLISHABLE_KEY")
+
+    if not publishable_key:
+        raise ValueError("SUPABASE_PUBLISHABLE_KEY is missing in .env")
+
+    client = create_client(SUPABASE_URL, publishable_key)
+
+    client.postgrest.auth(access_token)
+
+    return client

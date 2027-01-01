@@ -136,14 +136,14 @@ class HomePage extends StatelessWidget {
 
                   const SizedBox(width: 30),
 
-                  _featureCard(
-                    'Try Your Outfit',
-                    'Preview selected clothing combinations using the 2D virtual try-on feature.',
-                    'Try Now',
-                    () => context.go('/try-on'),
-                  ),
+                  // _featureCard(
+                  //   'Try Your Outfit',
+                  //   'Preview selected clothing combinations using the 2D virtual try-on feature.',
+                  //   'Try Now',
+                  //   () => context.go('/try-on'),
+                  // ),
 
-                  const SizedBox(width: 30),
+                  // const SizedBox(width: 30),
 
                   _featureCard(
                     'Plan Your Looks',
@@ -166,7 +166,7 @@ class HomePage extends StatelessWidget {
               ),
             ),
 
-            const SizedBox(height: 25),
+            const SizedBox(height: 35),
 
             // ABOUT US SECTION
             Container(

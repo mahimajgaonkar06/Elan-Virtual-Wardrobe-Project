@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:elan/theme/app_colors.dart';
@@ -22,9 +23,7 @@ class PalettePage extends StatelessWidget {
             ? 'female'
             : 'unisex';
 
-    final shapeName = bodyShape
-        .toLowerCase()
-        .replaceAll(' ', '');
+    final shapeName = bodyShape.toLowerCase().replaceAll(' ', '');
 
     return 'assets/images/${genderPrefix}_$shapeName.png';
   }
@@ -33,17 +32,12 @@ class PalettePage extends StatelessWidget {
     switch (bodyShape) {
       case 'Hourglass':
         return 'Your upper and lower proportions are balanced with a defined waistline.';
-
       case 'Pear':
         return 'Your hip measurements are wider in proportion to your upper body.';
-
       case 'Rectangle':
         return 'Your shoulders, waist and hips have relatively similar proportions.';
-
       case 'Inverted Triangle':
         return 'Your upper body measurements are wider in proportion to your hips.';
-
-      
       default:
         return '';
     }
@@ -127,7 +121,6 @@ class PalettePage extends StatelessWidget {
           },
         ];
 
-
       default:
         return [];
     }
@@ -139,16 +132,14 @@ class PalettePage extends StatelessWidget {
       backgroundColor: Appcolors.beige,
       body: Row(
         children: [
-          // LEFT SIDEBAR (shared) - Palette Profile ke under hai, isliye Profile = 5
           const ElanSidebar(selectedIndex: 5),
-
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(25),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  // COLOUR PALETTE
+                  // Actual colours returned by the backend.
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(20),
@@ -171,7 +162,7 @@ class PalettePage extends StatelessWidget {
 
                   const SizedBox(height: 25),
 
-                  // BODY SHAPE
+                  // Body shape information.
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(20),
@@ -189,9 +180,7 @@ class PalettePage extends StatelessWidget {
                             color: Appcolors.maroon,
                           ),
                         ),
-
                         const SizedBox(height: 15),
-
                         Image.asset(
                           bodyShapeImage,
                           height: 220,
@@ -200,16 +189,12 @@ class PalettePage extends StatelessWidget {
                             return const SizedBox(
                               height: 180,
                               child: Center(
-                                child: Text(
-                                  'Body shape image not found.',
-                                ),
+                                child: Text('Body shape image not found.'),
                               ),
                             );
                           },
                         ),
-
                         const SizedBox(height: 10),
-
                         Text(
                           bodyShape.toUpperCase(),
                           style: const TextStyle(
@@ -218,9 +203,7 @@ class PalettePage extends StatelessWidget {
                             color: Appcolors.maroon,
                           ),
                         ),
-
                         const SizedBox(height: 12),
-
                         Text(
                           bodyShapeDescription,
                           textAlign: TextAlign.center,
@@ -248,9 +231,9 @@ class PalettePage extends StatelessWidget {
 
                   ...recommendations.map((item) {
                     return _recommendation(
-                      item['title'],
-                      item['description'],
-                      item['icon'],
+                      item['title'] as String,
+                      item['description'] as String,
+                      item['icon'] as IconData,
                     );
                   }),
 
@@ -293,14 +276,8 @@ class PalettePage extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(
-            icon,
-            color: Appcolors.maroon,
-            size: 25,
-          ),
-
+          Icon(icon, color: Appcolors.maroon, size: 25),
           const SizedBox(width: 13),
-
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -312,9 +289,7 @@ class PalettePage extends StatelessWidget {
                     fontSize: 17,
                   ),
                 ),
-
                 const SizedBox(height: 4),
-
                 Text(
                   description,
                   style: const TextStyle(fontSize: 11),

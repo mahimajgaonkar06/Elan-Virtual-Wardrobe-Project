@@ -110,7 +110,7 @@ class SettingsPg extends StatelessWidget {
 
     return ElanPageShell(
       title: 'Settings',
-      sidebarIndex: 6,
+      sidebarIndex: 5,
       child: AnimatedBuilder(
         animation: a,
         builder: (context, _) => Column(

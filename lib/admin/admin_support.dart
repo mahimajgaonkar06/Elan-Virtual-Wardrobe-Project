@@ -27,7 +27,7 @@ class _AdminSupportState extends State<AdminSupport> {
   Widget build(BuildContext context) {
     return AdminPage(
       title: 'Support and Complaints',
-      subtitle: 'Track and resolve user issues  (status pe tap karke change karo)',
+      subtitle: 'Track and resolve user issues',
       child: StreamBuilder<List<Map<String, dynamic>>>(
         stream: _stream,
         builder: (context, snap) {

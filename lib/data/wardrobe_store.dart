@@ -1,3 +1,4 @@
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -10,7 +11,6 @@ class WardrobeStore extends ChangeNotifier {
   static final WardrobeStore instance = WardrobeStore._();
 
   static const String _bucket = 'wardrobe-images';
-  static const String _imageColumn = 'image_url';
 
   final List<ClothingItem> _items = [];
 
@@ -25,6 +25,7 @@ class WardrobeStore extends ChangeNotifier {
   bool get loading => _loading;
   bool get loaded => _loaded;
 
+  // Load wardrobe only once unless cleared.
   Future<void> ensureLoaded() {
     if (_loaded) return Future.value();
 
@@ -33,6 +34,7 @@ class WardrobeStore extends ChangeNotifier {
     });
   }
 
+  // Fetch clothing records and their images from Supabase.
   Future<void> _load() async {
     final user = supabase.auth.currentUser;
     if (user == null) return;
@@ -45,27 +47,37 @@ class WardrobeStore extends ChangeNotifier {
     try {
       final rows = await supabase
           .from('wardrobe_items')
-          .select('id, category, description, image_url')
+          .select(
+            'id, category, description, image_url, suitable_for',
+          )
           .eq('user_id', user.id)
           .order('created_at', ascending: true);
 
       final fetchedItems = await Future.wait(
         rows.map<Future<ClothingItem?>>((row) async {
           try {
-            final imagePath = row[_imageColumn] as String;
+            final imagePath = row['image_url'] as String;
 
             final imageBytes = await supabase.storage
                 .from(_bucket)
                 .download(imagePath);
+
+            // Convert the saved PostgreSQL array into a Dart list.
+            final occasions =
+                (row['suitable_for'] as List<dynamic>?)
+                        ?.map((value) => value.toString())
+                        .toList() ??
+                    [];
 
             return ClothingItem(
               id: row['id'].toString(),
               image: imageBytes,
               category: row['category'] as String,
               description: (row['description'] as String?) ?? '',
+              suitableFor: occasions,
             );
           } catch (e) {
-            debugPrint('Image download error: $e');
+            debugPrint('Wardrobe image loading error: $e');
             return null;
           }
         }),
@@ -88,57 +100,74 @@ class WardrobeStore extends ChangeNotifier {
     }
   }
 
-  Future<void> addItem(ClothingItem item) async {
-    final user = supabase.auth.currentUser;
+  // Upload image and save clothing details.
+ 
+Future<void> addItem(ClothingItem item) async {
+  final user = supabase.auth.currentUser;
 
-    if (user == null) {
-      throw Exception('Please log in again.');
-    }
-
-    final imagePath = '${user.id}/${item.id}';
-
-    await supabase.storage.from(_bucket).uploadBinary(
-      imagePath,
-      item.image,
-      fileOptions: const FileOptions(upsert: true),
-    );
-
-    try {
-      final row = await supabase
-          .from('wardrobe_items')
-          .insert({
-            'user_id': user.id,
-            'category': item.category,
-            'description': item.description,
-            'image_url': imagePath,
-          })
-          .select('id')
-          .single();
-
-      _items.add(
-        ClothingItem(
-          id: row['id'].toString(),
-          image: item.image,
-          category: item.category,
-          description: item.description,
-          suitableFor: item.suitableFor,
-        ),
-      );
-
-      _loaded = true;
-      notifyListeners();
-    } catch (e) {
-      try {
-        await supabase.storage.from(_bucket).remove([imagePath]);
-      } catch (deleteError) {
-        debugPrint('Image rollback error: $deleteError');
-      }
-
-      debugPrint('Wardrobe save error: $e');
-      rethrow;
-    }
+  if (user == null) {
+    throw Exception('Please log in again.');
   }
 
+  final imagePath = '${user.id}/${item.id}';
+
+  // Check what Add Item is sending.
+  debugPrint('ADD ITEM - Category: ${item.category}');
+  debugPrint('ADD ITEM - Occasions: ${item.suitableFor}');
+  debugPrint('ADD ITEM - Occasion count: ${item.suitableFor.length}');
+
+  await supabase.storage.from(_bucket).uploadBinary(
+    imagePath,
+    item.image,
+    fileOptions: const FileOptions(upsert: true),
+  );
+
+  try {
+    // Save item and read back the actual database values.
+    final row = await supabase
+        .from('wardrobe_items')
+        .insert({
+          'user_id': user.id,
+          'category': item.category,
+          'description': item.description,
+          'image_url': imagePath,
+          'suitable_for': item.suitableFor,
+        })
+        .select('id, category, suitable_for')
+        .single();
+
+    debugPrint('SUPABASE INSERT RESPONSE: $row');
+    debugPrint('SAVED OCCASIONS: ${row['suitable_for']}');
+
+    _items.add(
+      ClothingItem(
+        id: row['id'].toString(),
+        image: item.image,
+        category: item.category,
+        description: item.description,
+        suitableFor: (row['suitable_for'] as List<dynamic>?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            [],
+      ),
+    );
+
+    _loaded = true;
+    notifyListeners();
+  } catch (e) {
+    try {
+      await supabase.storage.from(_bucket).remove([imagePath]);
+    } catch (deleteError) {
+      debugPrint('Image rollback error: $deleteError');
+    }
+
+    debugPrint('WARDROBE SAVE ERROR: $e');
+    rethrow;
+  }
+}
+
+
+  // Delete database record and its image.
   Future<void> removeItem(String id) async {
     final user = supabase.auth.currentUser;
 
@@ -173,6 +202,7 @@ class WardrobeStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Clear cached items when changing accounts.
   void clear() {
     _generation++;
 

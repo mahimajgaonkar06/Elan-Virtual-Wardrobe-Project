@@ -1,9 +1,10 @@
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:elan/theme/app_colors.dart';
 import 'package:elan/models/clothing_item.dart';
 import 'package:elan/widgets/wardrobe_sidebar.dart';
-import 'tryon_pg.dart';
+import 'package:elan/data/saved_looks_store.dart';
 
 class RatingPage extends StatefulWidget {
   final String lookImage;
@@ -21,23 +22,15 @@ class RatingPage extends StatefulWidget {
 
 class _RatingPageState extends State<RatingPage> {
   bool saved = false;
-
-  // Rating will be assigned from Tanvi's API later.
   double? rating;
 
-  // Recommendation items will come from the backend.
   List<ClothingItem> recommendedItems = [];
-
   bool recommendationLoaded = false;
 
-  // Currently displayed outfit.
   List<ClothingItem> get shownItems {
-    return recommendationLoaded
-        ? recommendedItems
-        : widget.items;
+    return recommendationLoaded ? recommendedItems : widget.items;
   }
 
-  // Save confirmation.
   Future<void> askToSave() async {
     final proceed = await showDialog<bool>(
       context: context,
@@ -54,18 +47,14 @@ class _RatingPageState extends State<RatingPage> {
         actionsAlignment: MainAxisAlignment.spaceBetween,
         actions: [
           TextButton(
-            onPressed: () {
-              Navigator.pop(dialogContext, true);
-            },
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text(
               'Proceed',
               style: TextStyle(color: Colors.white),
             ),
           ),
           TextButton(
-            onPressed: () {
-              Navigator.pop(dialogContext, false);
-            },
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text(
               'Try More combinations',
               style: TextStyle(color: Colors.white),
@@ -78,19 +67,29 @@ class _RatingPageState extends State<RatingPage> {
     if (!mounted || proceed == null) return;
 
     if (proceed) {
-      savedLooks.add(
-        shownItems.map((item) => item.id).toList(),
+      if (shownItems.isEmpty) return;
+
+      SavedLooksStore.instance.add(
+        SavedLook(
+          items: shownItems,
+          label: 'Rating Page',
+        ),
       );
 
       setState(() {
         saved = true;
       });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Outfit saved successfully!'),
+        ),
+      );
     } else {
       Navigator.pop(context);
     }
   }
 
-  // Recommendation API will be connected here.
   void getRecommendation() {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -101,21 +100,12 @@ class _RatingPageState extends State<RatingPage> {
     );
   }
 
-  // Open Saved Looks.
   void openSavedLooks() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => const ComingSoonPage(
-          title: 'Saved Looks',
-        ),
-      ),
-    );
+    context.push('/saved-looks');
   }
 
-  // Connect to the actual Planner route.
   void openPlanner() {
-    Navigator.pushNamed(context, '/planner');
+    context.push('/planner-schedule');
   }
 
   @override
@@ -125,59 +115,72 @@ class _RatingPageState extends State<RatingPage> {
       body: Row(
         children: [
           const WardrobeSidebar(),
-
           Expanded(
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Outfit Rating',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontFamily: 'Georgia',
-                      ),
+                  const Text(
+                    'Outfit Rating',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontFamily: 'Georgia',
                     ),
                   ),
-
                   const Divider(),
-
-                  // Main outfit preview and rating.
                   Expanded(
-                    flex: 3,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: outfitPreview(),
-                        ),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final narrow = constraints.maxWidth < 750;
 
-                        const SizedBox(width: 12),
-
-                        Expanded(
-                          child: Center(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: rightSide(),
+                        if (narrow) {
+                          return SingleChildScrollView(
+                            child: Column(
+                              children: [
+                                outfitPreview(),
+                                const SizedBox(height: 16),
+                                rightSide(),
+                                const SizedBox(height: 16),
+                                itemsPanel(),
+                                const SizedBox(height: 16),
+                                bottomBar(),
+                              ],
                             ),
-                          ),
-                        ),
-                      ],
+                          );
+                        }
+
+                        return Column(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    flex: 3,
+                                    child: outfitPreview(),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    flex: 2,
+                                    child: rightSide(),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Expanded(
+                              flex: 2,
+                              child: itemsPanel(),
+                            ),
+                            const SizedBox(height: 12),
+                            bottomBar(),
+                          ],
+                        );
+                      },
                     ),
                   ),
-
-                  const SizedBox(height: 12),
-
-                  // Actual selected outfit items.
-                  Expanded(
-                    flex: 2,
-                    child: itemsPanel(),
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  bottomBar(),
                 ],
               ),
             ),
@@ -187,231 +190,296 @@ class _RatingPageState extends State<RatingPage> {
     );
   }
 
-  // Display actual selected clothing images.
   Widget outfitPreview() {
     return Container(
       width: double.infinity,
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Appcolors.button2.withOpacity(0.35),
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: Appcolors.maroon.withOpacity(0.18),
+        ),
       ),
-      padding: const EdgeInsets.all(12),
-      child: shownItems.isEmpty
-          ? const Center(
-              child: Text('No outfit selected'),
-            )
-          : SingleChildScrollView(
-              child: Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  for (final item in shownItems)
-                    Container(
-                      width: 115,
-                      height: 125,
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Appcolors.button2,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Image.memory(
-                        item.image,
-                        fit: BoxFit.contain,
-                      ),
-                    ),
-                ],
-              ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Your Outfit',
+            style: TextStyle(
+              fontSize: 18,
+              fontFamily: 'Georgia',
+              fontWeight: FontWeight.w600,
             ),
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: shownItems.isEmpty
+                ? const Center(child: Text('No outfit selected'))
+                : GridView.builder(
+                    itemCount: shownItems.length,
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: 180,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 12,
+                      childAspectRatio: 0.78,
+                    ),
+                    itemBuilder: (context, index) {
+                      final item = shownItems[index];
+
+                      return Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Appcolors.button2,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: Image.memory(
+                                item.image,
+                                fit: BoxFit.contain,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              item.category,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              item.colour,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
     );
   }
 
-  // Rating section.
   Widget rightSide() {
     if (saved) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.check_circle_outline,
-            color: Colors.green,
-            size: 56,
-          ),
-
-          note('Outfit Saved\nCheck your Collections Now!'),
-
-          button('Saved Looks', openSavedLooks),
-
-          const SizedBox(height: 24),
-
-          note('Want to plan outfits for the whole week?'),
-
-          button('Planner', openPlanner),
-        ],
+      return _panel(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.check_circle_outline,
+              color: Colors.green,
+              size: 58,
+            ),
+            note('Outfit Saved\nCheck your Collections Now!'),
+            button('Saved Looks', openSavedLooks),
+            const SizedBox(height: 18),
+            note('Want to plan outfits for the whole week?'),
+            button('Planner', openPlanner),
+          ],
+        ),
       );
     }
 
     if (recommendationLoaded) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          note('Recommended outfit'),
-
-          button('Save this Look', askToSave),
-
-          const SizedBox(height: 12),
-
-          button(
-            'Redo?',
-            () => Navigator.pop(context),
-          ),
-        ],
+      return _panel(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.auto_awesome,
+              color: Appcolors.maroon,
+              size: 42,
+            ),
+            note('Recommended outfit'),
+            button('Save this Look', askToSave),
+            const SizedBox(height: 12),
+            button('Redo?', () => Navigator.pop(context)),
+          ],
+        ),
       );
     }
 
-    return Container(
-      width: 260,
-      padding: const EdgeInsets.all(20),
-      decoration: panelStyle,
+    return _panel(
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           const Text(
             'RATING',
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.bold,
+              letterSpacing: 2,
             ),
           ),
-
-          const SizedBox(height: 16),
-
-          CircleAvatar(
-            radius: 60,
-            backgroundColor: Appcolors.maroon,
-            child: rating == null
-                ? const Icon(
-                    Icons.hourglass_empty,
-                    size: 38,
-                    color: Colors.white,
-                  )
-                : Text.rich(
-                    TextSpan(
-                      text: rating!.toStringAsFixed(1),
-                      style: const TextStyle(
-                        fontSize: 30,
-                        color: Colors.white,
-                      ),
-                      children: const [
-                        TextSpan(
-                          text: '/10',
-                          style: TextStyle(fontSize: 18),
+          const SizedBox(height: 18),
+          Container(
+            width: 135,
+            height: 135,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Appcolors.maroon,
+              boxShadow: [
+                BoxShadow(
+                  color: Appcolors.maroon.withOpacity(0.22),
+                  blurRadius: 16,
+                  spreadRadius: 2,
+                ),
+              ],
+            ),
+            child: Center(
+              child: rating == null
+                  ? const Icon(
+                      Icons.hourglass_empty,
+                      size: 42,
+                      color: Colors.white,
+                    )
+                  : Text.rich(
+                      TextSpan(
+                        text: rating!.toStringAsFixed(1),
+                        style: const TextStyle(
+                          fontSize: 32,
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
                         ),
-                      ],
+                        children: const [
+                          TextSpan(
+                            text: '/10',
+                            style: TextStyle(fontSize: 17),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+            ),
           ),
-
           const SizedBox(height: 16),
-
           note(
             rating == null
                 ? 'Rating will appear after backend integration.'
                 : 'Your outfit rating',
           ),
+          const SizedBox(height: 8),
+          button('Redo?', () => Navigator.pop(context)),
+        ],
+      ),
+    );
+  }
 
-          button(
-            'Redo?',
-            () => Navigator.pop(context),
+  Widget itemsPanel() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white24,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            recommendationLoaded
+                ? 'Items Recommended'
+                : 'Items You Choose',
+            style: const TextStyle(
+              fontSize: 18,
+              fontFamily: 'Georgia',
+            ),
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: shownItems.isEmpty
+                ? const Center(child: Text('No items selected'))
+                : ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: shownItems.length,
+                    separatorBuilder: (_, __) =>
+                        const SizedBox(width: 14),
+                    itemBuilder: (context, index) {
+                      final item = shownItems[index];
+
+                      return SizedBox(
+                        width: 110,
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: Appcolors.button2,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Image.memory(
+                                  item.image,
+                                  fit: BoxFit.contain,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              item.category,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            Text(
+                              item.colour,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
     );
   }
 
-  // Selected outfit items container.
-  Widget itemsPanel() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: panelStyle,
-      child: SingleChildScrollView(
-        child: Column(
-          children: [
-            Text(
-              recommendationLoaded
-                  ? 'Items Recommended'
-                  : 'Items You Choose',
-              style: const TextStyle(
-                fontSize: 18,
-                fontFamily: 'Georgia',
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            Wrap(
-              spacing: 16,
-              runSpacing: 16,
-              alignment: WrapAlignment.center,
-              children: [
-                for (final item in shownItems)
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 90,
-                        height: 90,
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: Appcolors.button2,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Image.memory(
-                          item.image,
-                          fit: BoxFit.contain,
-                        ),
-                      ),
-
-                      const SizedBox(height: 4),
-
-                      Text(
-                        item.category,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Bottom actions.
   Widget bottomBar() {
     if (saved || recommendationLoaded) {
       return const SizedBox(height: 10);
     }
 
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: 12,
+      runSpacing: 10,
       children: [
         button('Save this Look', askToSave),
-
-        button(
-          'Get Recommendation',
-          getRecommendation,
-        ),
+        button('Get Recommendation', getRecommendation),
       ],
     );
   }
 
-  final BoxDecoration panelStyle = BoxDecoration(
-    color: Colors.white24,
-    borderRadius: BorderRadius.circular(16),
-  );
+  Widget _panel({required Widget child}) {
+    return Container(
+      width: double.infinity,
+      height: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white24,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: Appcolors.maroon.withOpacity(0.15),
+        ),
+      ),
+      child: child,
+    );
+  }
 
   Widget note(String text) {
     return Padding(
@@ -431,33 +499,13 @@ class _RatingPageState extends State<RatingPage> {
       style: ElevatedButton.styleFrom(
         backgroundColor: Appcolors.maroon,
         foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 12,
+        ),
       ),
       onPressed: onTap,
       child: Text(label),
-    );
-  }
-}
-
-// Temporary Saved Looks page.
-class ComingSoonPage extends StatelessWidget {
-  final String title;
-
-  const ComingSoonPage({
-    super.key,
-    required this.title,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Appcolors.beige,
-      appBar: AppBar(
-        title: Text(title),
-        backgroundColor: Appcolors.beige,
-      ),
-      body: const Center(
-        child: Text('Coming soon'),
-      ),
     );
   }
 }

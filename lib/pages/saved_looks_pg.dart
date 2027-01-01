@@ -188,7 +188,7 @@ class SavedLooksPg extends StatelessWidget {
   Widget build(BuildContext context) {
     return ElanPageShell(
       title: 'Saved Looks',
-      sidebarIndex: 4,
+      sidebarIndex: 3,
       scrollable: false,
       child: AnimatedBuilder(
         animation: SavedLooksStore.instance,

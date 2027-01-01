@@ -71,18 +71,18 @@ class _ChangePasswordPgState extends State<ChangePasswordPg> {
       return;
     }
     if (newC.text == oldC.text) {
-      setState(() => newErr = 'New password purane se alag hona chahiye');
+      setState(() => newErr = 'New password should be different than old password');
       return;
     }
     if (newC.text != confC.text) {
-      setState(() => confErr = 'Passwords match nahi kar rahe');
+      setState(() => confErr = 'Passwords doesnt match');
       return;
     }
 
     final auth = Supabase.instance.client.auth;
     final email = auth.currentUser?.email;
     if (email == null) {
-      showMsg(context, 'Session khatam ho gaya, dobara login karo');
+      showMsg(context, 'Session Ended! Please re-Login');
       context.go('/login');
       return;
     }
@@ -106,7 +106,7 @@ class _ChangePasswordPgState extends State<ChangePasswordPg> {
     } on AuthException catch (e) {
       if (mounted) setState(() => newErr = e.message);
     } catch (_) {
-      if (mounted) showMsg(context, 'Kuch galat hua, dobara try karo');
+      if (mounted) showMsg(context, 'something went Wrong! please try again');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -116,7 +116,7 @@ class _ChangePasswordPgState extends State<ChangePasswordPg> {
   Widget build(BuildContext context) {
     return ElanPageShell(
       title: 'Change Password',
-      sidebarIndex: 6,
+      sidebarIndex: 5,
       showBack: true,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
@@ -141,7 +141,7 @@ class _ChangePasswordPgState extends State<ChangePasswordPg> {
                 controller: newC, label: 'New password', error: newErr),
             const SizedBox(height: 6),
             const Text(
-              '8+ characters, capital + small letter, number aur special character.',
+              '8+ characters, capital + small letter, number and special character.',
               style: TextStyle(
                   fontFamily: 'Gelasio',
                   fontSize: 11,
@@ -199,7 +199,7 @@ class _ForgotPasswordPgState extends State<ForgotPasswordPg> {
   Future<void> sendCode() async {
     final e = emailC.text.trim();
     if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(e)) {
-      setState(() => emailErr = 'Valid email daalo');
+      setState(() => emailErr = 'Give valid email only');
       return;
     }
     setState(() => busy = true);
@@ -387,7 +387,7 @@ class _ForgotPasswordPgState extends State<ForgotPasswordPg> {
     // Settings se: sidebar ke saath
     return ElanPageShell(
       title: 'Forgot Password',
-      sidebarIndex: 6,
+      sidebarIndex: 5,
       showBack: true,
       child: form,
     );
@@ -432,7 +432,7 @@ class _TwoFactorPgState extends State<TwoFactorPg> {
 
   void sendOtp() {
     if (!RegExp(r'^[0-9]{10}$').hasMatch(phoneC.text.trim())) {
-      setState(() => phoneErr = '10 digit mobile number daalo');
+      setState(() => phoneErr = 'give valid phone number');
       return;
     }
     // TODO: backend se SMS OTP bhejo
@@ -445,7 +445,7 @@ class _TwoFactorPgState extends State<TwoFactorPg> {
 
   void verifyOtp() {
     if (otpC.text.trim() != AccountStore.demoOtp) {
-      setState(() => otpErr = 'Galat code');
+      setState(() => otpErr = 'Incorrect code');
       return;
     }
     setState(() {
@@ -546,13 +546,13 @@ class _TwoFactorPgState extends State<TwoFactorPg> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Login ke time password ke saath ek code bhi poocha jayega. Account zyada safe rahega.',
+            'While Loggin in along with password you will receive a code . Ensures safety of your account.',
             style: _body,
           ),
           _gap,
-          const Text('Aapko chahiye:', style: _body),
+          const Text('You need:', style: _body),
           const SizedBox(height: 6),
-          const Text('•  Ek active mobile number (SMS aa sake)', style: _body),
+          const Text('•  active mobile number', style: _body),
           const Text('•  Backup codes ko safe jagah save karna', style: _body),
           _gap,
           SizedBox(
@@ -573,7 +573,7 @@ class _TwoFactorPgState extends State<TwoFactorPg> {
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('6-digit code +91 ${phoneC.text.trim()} pe bheja gaya hai.',
+          Text('6-digit code sent on +91 ${phoneC.text.trim()}',
               style: _body),
           _gap,
           SizedBox(
@@ -605,10 +605,10 @@ class _TwoFactorPgState extends State<TwoFactorPg> {
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Yeh backup codes save kar lo.', style: _body),
+          const Text('save these backup codes', style: _body),
           const SizedBox(height: 4),
           const Text(
-            'Phone na mile to inme se koi ek code login ke liye use ho sakta hai. Har code sirf ek baar chalega.',
+            'you can log in with any of these code. each will be active only once.',
             style: TextStyle(
                 fontFamily: 'Gelasio', fontSize: 11, fontStyle: FontStyle.italic),
           ),
@@ -622,7 +622,7 @@ class _TwoFactorPgState extends State<TwoFactorPg> {
 
     return ElanPageShell(
       title: 'Two-Factor Authentication',
-      sidebarIndex: 6,
+      sidebarIndex: 5,
       showBack: true,
       child: content,
     );
@@ -662,7 +662,7 @@ class _ManageDataPgState extends State<ManageDataPg> {
         deleting = false;
         confirmDelete = false;
       });
-      showMsg(context, 'Account delete nahi ho paya, dobara try karo');
+      showMsg(context, 'couldnt delete the account. please try again');
     }
   }
 
@@ -672,7 +672,7 @@ class _ManageDataPgState extends State<ManageDataPg> {
 
     return ElanPageShell(
       title: 'Manage Data',
-      sidebarIndex: 6,
+      sidebarIndex: 5,
       showBack: true,
       child: AnimatedBuilder(
         animation: a,
@@ -698,7 +698,7 @@ class _ManageDataPgState extends State<ManageDataPg> {
                   onTap: () {
                     // TODO: backend se data export
                     showMsg(context,
-                        'Request received. Data export aapke email pe aayega.');
+                        'Request received. Data export will be in your email.');
                   },
                 ),
               ],
@@ -723,7 +723,7 @@ class _ManageDataPgState extends State<ManageDataPg> {
                     child: Row(
                       children: [
                         const Expanded(
-                          child: Text('Saare saved looks hata dein?',
+                          child: Text('remove all the saved looks?',
                               style: TextStyle(
                                   fontFamily: 'Gelasio',
                                   fontSize: 13,
@@ -772,7 +772,7 @@ class _ManageDataPgState extends State<ManageDataPg> {
                       children: [
                         const Expanded(
                           child: Text(
-                              'Account delete kar dein? Ye wapas nahi hoga.',
+                              'are you sure you want to delete the account.',
                               style: TextStyle(
                                   fontFamily: 'Gelasio',
                                   fontSize: 13,
@@ -835,7 +835,7 @@ class FaqsPg extends StatelessWidget {
   Widget build(BuildContext context) {
     return ElanPageShell(
       title: 'FAQs',
-      sidebarIndex: 6,
+      sidebarIndex: 5,
       showBack: true,
       child: Column(
         children: [
@@ -891,14 +891,14 @@ class _ContactSupportPgState extends State<ContactSupportPg> {
 
   Future<void> send() async {
     if (subjectC.text.trim().isEmpty || msgC.text.trim().isEmpty) {
-      setState(() => err = 'Subject aur message dono bharo');
+      setState(() => err = 'add subject and body both');
       return;
     }
 
     final db = Supabase.instance.client;
     final uid = db.auth.currentUser?.id;
     if (uid == null) {
-      showMsg(context, 'Session khatam ho gaya, dobara login karo');
+      showMsg(context, 'Session expired. Please Re-Login');
       context.go('/login');
       return;
     }
@@ -929,10 +929,10 @@ class _ContactSupportPgState extends State<ContactSupportPg> {
       }
 
       if (!mounted) return;
-      showMsg(context, 'Message sent. Hum 48 hours mai reply karenge.');
+      showMsg(context, 'Message sent. We will reply within 48 hrs.');
       goBackToSettings(context);
     } catch (_) {
-      if (mounted) showMsg(context, 'Send nahi ho paya, dobara try karo');
+      if (mounted) showMsg(context, 'unable to send! Please try again');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -942,7 +942,7 @@ class _ContactSupportPgState extends State<ContactSupportPg> {
   Widget build(BuildContext context) {
     return ElanPageShell(
       title: 'Contact Support',
-      sidebarIndex: 6,
+      sidebarIndex: 5,
       showBack: true,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
@@ -1022,14 +1022,14 @@ class _ReportProblemPgState extends State<ReportProblemPg> {
   Future<void> send() async {
     final desc = descC.text.trim();
     if (desc.length < 10) {
-      setState(() => err = 'Thoda detail mai batao (10+ characters)');
+      setState(() => err = 'explain in detail(10+ characters)');
       return;
     }
 
     final db = Supabase.instance.client;
     final uid = db.auth.currentUser?.id;
     if (uid == null) {
-      showMsg(context, 'Session khatam ho gaya, dobara login karo');
+      showMsg(context, 'Session expired. Please Re-Login');
       context.go('/login');
       return;
     }
@@ -1059,10 +1059,10 @@ class _ReportProblemPgState extends State<ReportProblemPg> {
       });
 
       if (!mounted) return;
-      showMsg(context, 'Thanks! Problem report ho gayi.');
+      showMsg(context, 'Thanks! Problem reported.');
       goBackToSettings(context);
     } catch (_) {
-      if (mounted) showMsg(context, 'Report nahi ho paayi, dobara try karo');
+      if (mounted) showMsg(context, 'couldnt report. Please try again');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -1072,7 +1072,7 @@ class _ReportProblemPgState extends State<ReportProblemPg> {
   Widget build(BuildContext context) {
     return ElanPageShell(
       title: 'Report Problem',
-      sidebarIndex: 6,
+      sidebarIndex: 5,
       showBack: true,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),

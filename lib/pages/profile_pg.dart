@@ -465,16 +465,12 @@ class _ProfilePageState extends State<ProfilePage> {
       await _saveToDb();
 
       // Check whether colour analysis is already saved in Supabase.
-      Map<String, dynamic>? analysisData =
-          await _colorService.getSavedAnalysis();
+      // Always analyse the currently uploaded face photo.
+        final Map<String, dynamic> analysisData =
+            await _colorService.analyzeColor(photoBytes!);
 
-      // If no saved result exists, call the FastAPI endpoint.
-      if (analysisData == null) {
-        analysisData = await _colorService.analyzeColor(photoBytes!);
-
-        // Save the new result for future use.
+        // Save the latest analysis in Supabase.
         await _colorService.saveAnalysis(analysisData);
-      }
 
       // Convert backend hex codes into Flutter colours.
       final generatedColors = _getColorsFromAnalysis(analysisData);
@@ -624,7 +620,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     return ElanPageShell(
       title: 'Palette',
-      sidebarIndex: 5,
+      sidebarIndex: 4,
       scrollable: false,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),

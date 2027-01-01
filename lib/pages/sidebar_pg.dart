@@ -11,7 +11,7 @@ class ElanSidebar extends StatelessWidget {
   static const items = [
     [Icons.home_outlined, 'Home'],
     [Icons.checkroom_outlined, 'Wardrobe'],
-    [Icons.accessibility_new, 'Try-On'],
+    // [Icons.accessibility_new, 'Try-On'],
     [Icons.calendar_month_outlined, 'Planner'],
     [Icons.favorite_border, 'Saved Looks'],
     [Icons.person_outline, 'Profile'],
@@ -20,7 +20,7 @@ class ElanSidebar extends StatelessWidget {
   static const routes = [
     '/home',
     '/wardrobe',
-    '/try-on',
+    // '/try-on',
     '/planner',
     '/saved-looks',
     '/profile',

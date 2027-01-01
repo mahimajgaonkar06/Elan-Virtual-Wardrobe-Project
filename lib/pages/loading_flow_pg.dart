@@ -62,7 +62,7 @@ class _LoadingFlowPgState extends State<LoadingFlowPg> {
       backgroundColor: Appcolors.beige,
       body: Row(
         children: [
-          const ElanSidebar(selectedIndex: 3),
+          const ElanSidebar(selectedIndex: 2),
           Expanded(
             child: Center(
               child: AnimatedSwitcher(

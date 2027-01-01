@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:elan/theme/app_colors.dart';
@@ -8,8 +9,9 @@ const Color _cardColor = Color(0xFFD9C6BA);
 const Color _fieldColor = Color(0xFFE8DAD0);
 
 const List<String> _months = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
+  'January', 'February', 'March', 'April',
+  'May', 'June', 'July', 'August',
+  'September', 'October', 'November', 'December',
 ];
 
 const List<String> _weekdays = [
@@ -32,10 +34,8 @@ class PlannerSchedulePg extends StatefulWidget {
 class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
   late DateTime startDate;
 
-  // Selected event for each day.
   final List<String?> selectedEvents = List.filled(7, null);
 
-  // Custom event text when Other is selected.
   final List<TextEditingController> otherControllers =
       List.generate(7, (_) => TextEditingController());
 
@@ -170,7 +170,9 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
       if (selectedEvents[i] == otherOption && event.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Enter the event for ${_weekdays[dateAt(i).weekday - 1]}.'),
+            content: Text(
+              'Enter the event for ${_weekdays[dateAt(i).weekday - 1]}.',
+            ),
           ),
         );
         return;
@@ -188,6 +190,7 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
       return;
     }
 
+    // Send the newly saved or edited schedule to the loading flow.
     context.go('/loading-flow', extra: schedule);
   }
 
@@ -197,7 +200,7 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
       backgroundColor: Appcolors.beige,
       body: Row(
         children: [
-          const ElanSidebar(selectedIndex: 3),
+          const ElanSidebar(selectedIndex: 2),
           Expanded(
             child: Container(
               color: Appcolors.beige,
@@ -219,9 +222,7 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
                             fontStyle: FontStyle.italic,
                           ),
                         ),
-
                         const SizedBox(height: 18),
-
                         InkWell(
                           onTap: pickStartDate,
                           child: Container(
@@ -238,7 +239,9 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
-                                  child: Text('Start date: ${label(startDate)}'),
+                                  child: Text(
+                                    'Start date: ${label(startDate)}',
+                                  ),
                                 ),
                                 const Text(
                                   'change',
@@ -251,9 +254,7 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
                             ),
                           ),
                         ),
-
                         const SizedBox(height: 18),
-
                         for (int i = 0; i < 7; i++)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 14),
@@ -264,9 +265,7 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
                                   label(dateAt(i)),
                                   style: const TextStyle(fontSize: 12),
                                 ),
-
                                 const SizedBox(height: 6),
-
                                 DropdownButtonFormField<String>(
                                   value: selectedEvents[i],
                                   isExpanded: true,
@@ -299,7 +298,6 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
                                     });
                                   },
                                 ),
-
                                 if (selectedEvents[i] == otherOption) ...[
                                   const SizedBox(height: 8),
                                   TextField(
@@ -319,9 +317,7 @@ class _PlannerSchedulePgState extends State<PlannerSchedulePg> {
                               ],
                             ),
                           ),
-
                         const SizedBox(height: 16),
-
                         Center(
                           child: ElevatedButton(
                             onPressed: save,

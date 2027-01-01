@@ -58,6 +58,7 @@ class _AddItemPageState extends State<AddItemPage> {
 
   // Save item.
   Future<void> saveItem() async {
+    debugPrint('SAVE BUTTON PRESSED');
     if (imageBytes == null || selectedCategory == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -66,6 +67,7 @@ class _AddItemPageState extends State<AddItemPage> {
           ),
         ),
       );
+      
       return;
     }
 
@@ -76,7 +78,7 @@ class _AddItemPageState extends State<AddItemPage> {
       description: descriptionController.text.trim(),
       suitableFor: selectedSuitableFor.toList(),
     );
-
+    debugPrint('Saving suitable_for: $selectedSuitableFor');
     setState(() {
       saving = true;
     });
@@ -172,6 +174,8 @@ class _AddItemPageState extends State<AddItemPage> {
  
   
   // Open one occasion group's multi-select dialog.
+ 
+  // Open one occasion group's multi-select dialog.
   Future<void> openOccasionGroup(
     String groupName,
     List<String> occasions,
@@ -180,7 +184,7 @@ class _AddItemPageState extends State<AddItemPage> {
       selectedSuitableFor,
     );
 
-    await showDialog<void>(
+    final result = await showDialog<Set<String>>(
       context: context,
       barrierDismissible: true,
       builder: (dialogContext) {
@@ -213,7 +217,6 @@ class _AddItemPageState extends State<AddItemPage> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Select or deselect all occasions in this group.
                         CheckboxListTile(
                           value: allSelected,
                           title: const Text(
@@ -238,10 +241,7 @@ class _AddItemPageState extends State<AddItemPage> {
                             });
                           },
                         ),
-
                         const Divider(),
-
-                        // Individual occasions.
                         ...occasions.map((occasion) {
                           return CheckboxListTile(
                             value: temporarySelection.contains(occasion),
@@ -283,15 +283,10 @@ class _AddItemPageState extends State<AddItemPage> {
                     foregroundColor: Colors.white,
                   ),
                   onPressed: () {
-                    setState(() {
-                      selectedSuitableFor
-                        ..removeWhere(occasions.contains)
-                        ..addAll(
-                          temporarySelection.where(occasions.contains),
-                        );
-                    });
-
-                    Navigator.pop(dialogContext);
+                    Navigator.pop(
+                      dialogContext,
+                      Set<String>.from(temporarySelection),
+                    );
                   },
                   child: const Text('Done'),
                 ),
@@ -301,7 +296,19 @@ class _AddItemPageState extends State<AddItemPage> {
         );
       },
     );
+
+    // Update the main Add Item page after the dialog closes.
+    if (!mounted || result == null) return;
+
+    setState(() {
+      selectedSuitableFor
+        ..removeWhere(occasions.contains)
+        ..addAll(result);
+    });
+
+    debugPrint('Selected occasions: $selectedSuitableFor');
   }
+
 
   // One category dropdown-style button.
   Widget occasionGroupButton(

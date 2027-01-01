@@ -24,20 +24,23 @@ class SavedLooksStore extends ChangeNotifier {
 
   final List<SavedLook> _items = [];
 
-  bool askBeforeRemove = true;
-
   List<SavedLook> get items => List.unmodifiable(_items);
 
-  bool get isEmpty => _items.isEmpty;
+  bool askBeforeRemove = true;
 
-  bool contains(String id) => _items.any((look) => look.id == id);
+  bool contains(List<ClothingItem> outfit) {
+    final ids = outfit.map((item) => item.id).toSet();
 
-  void add(List<ClothingItem> items, {String label = ''}) {
-    if (items.isEmpty) return;
+    return _items.any((look) {
+      final savedIds = look.items.map((item) => item.id).toSet();
 
-    final look = SavedLook(items: items, label: label);
+      return savedIds.length == ids.length &&
+          savedIds.containsAll(ids);
+    });
+  }
 
-    if (contains(look.id)) return;
+  void add(SavedLook look) {
+    if (contains(look.items)) return;
 
     _items.add(look);
     notifyListeners();
@@ -48,14 +51,24 @@ class SavedLooksStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggle(List<ClothingItem> items, {String label = ''}) {
-    final look = SavedLook(items: items, label: label);
+  void toggle(
+    List<ClothingItem> outfit, {
+    String label = 'Planner',
+  }) {
+    final existing = _items.where(
+      (look) => look.id == _createId(outfit),
+    );
 
-    if (contains(look.id)) {
-      remove(look.id);
+    if (existing.isNotEmpty) {
+      remove(existing.first.id);
     } else {
-      add(items, label: label);
+      add(SavedLook(items: outfit, label: label));
     }
+  }
+
+  String _createId(List<ClothingItem> outfit) {
+    final ids = outfit.map((item) => item.id).toList()..sort();
+    return ids.join('_');
   }
 
   void clear() {

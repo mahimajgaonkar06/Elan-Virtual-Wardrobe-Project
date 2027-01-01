@@ -1,52 +1,45 @@
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+
 import 'package:elan/theme/app_colors.dart';
 import 'package:elan/pages/sidebar_pg.dart';
-import 'package:elan/data/saved_looks_store.dart';
-import 'package:elan/data/wardrobe_store.dart';
 import 'package:elan/models/clothing_item.dart';
-import 'package:elan/services/outfit_api.dart';
-import 'package:elan/data/occassion_opt.dart';
+import 'package:elan/data/wardrobe_store.dart';
+import 'package:elan/data/saved_looks_store.dart';
+import 'package:elan/data/fashion_api.dart';
 
-const Color _cardColor = Color(0xFFD9C6BA);
 const Color _chipColor = Color(0xFF6B4A4F);
+const Color _cardColor = Color(0xFFD9C6BA);
 
 const List<String> _months = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
+  'January', 'February', 'March', 'April',
+  'May', 'June', 'July', 'August',
+  'September', 'October', 'November', 'December',
 ];
 
-// Ek din ka plan: event + us event ke liye saari valid outfit combinations.
 class PlanDay {
   final DateTime date;
   final String event;
-
-  // API se aayi saari outfit options (poori wardrobe se).
-  List<List<ClothingItem>> options = [];
-
-  // Abhi kaun si option dikh rahi hai.
-  int index = 0;
-
-  bool loading = true;
-  String? error;
+  List<ClothingItem> outfit;
+  int score;
+  Map<String, dynamic> components;
+  bool isSaved;
+  bool recommendationRequested;
 
   PlanDay({
     required this.date,
     required this.event,
+    this.outfit = const [],
+    this.score = 0,
+    this.components = const {},
+    this.isSaved = false,
+    this.recommendationRequested = false,
   });
-
-  // Abhi dikhne wali outfit.
-  List<ClothingItem> get outfit =>
-      options.isEmpty ? const [] : options[index];
 
   String get dayLabel => date.day.toString().padLeft(2, '0');
 
   String get fullLabel => '$dayLabel-${_months[date.month - 1]}';
-
-  String get outfitId {
-    final ids = outfit.map((item) => item.id).toList()..sort();
-    return ids.join('_');
-  }
 }
 
 class PlannerPg extends StatefulWidget {
@@ -65,8 +58,11 @@ class _PlannerPgState extends State<PlannerPg> {
   int selected = 0;
   late List<PlanDay> week;
 
-  // Same event ke liye API ek hi baar call hoti hai.
-  final Map<String, Future<List<List<ClothingItem>>>> _cache = {};
+  bool loading = false;
+  String? errorMessage;
+
+  String palette = '';
+  String bodyShape = '';
 
   @override
   void initState() {
@@ -81,198 +77,399 @@ class _PlannerPgState extends State<PlannerPg> {
       );
     }).toList();
 
-    _generateAll();
+    WardrobeStore.instance.ensureLoaded();
   }
 
-  String _key(PlanDay day) => day.event.trim().toLowerCase();
-
-  // Saare dino ke liye outfits generate karo.
-  Future<void> _generateAll() async {
-    // Wardrobe Supabase se load hona zaroori hai.
-    await WardrobeStore.instance.ensureLoaded();
-    if (!mounted) return;
-
-    // Same event wale alag dino ko alag outfit se start karne ke liye.
-    final seen = <String, int>{};
-
-    for (final day in week) {
-      final key = _key(day);
-      final occurrence = seen[key] ?? 0;
-      seen[key] = occurrence + 1;
-
-      _loadDay(day, occurrence);
-    }
-  }
-
-  Future<void> _loadDay(PlanDay day, int occurrence) async {
-    final key = _key(day);
+  // Generate recommendations for every scheduled day.
+  Future<void> generateRecommendation() async {
+    if (loading || week.isEmpty) return;
 
     setState(() {
-      day.loading = true;
-      day.error = null;
+      loading = true;
+      errorMessage = null;
     });
 
     try {
-      final options = await (_cache[key] ??= _fetchOptions(day.event));
+      await WardrobeStore.instance.ensureLoaded();
+
+      if (!mounted) return;
+
+      final wardrobe = WardrobeStore.instance.items;
+
+      if (wardrobe.isEmpty) {
+        setState(() {
+          errorMessage = 'Add clothes to your Wardrobe first.';
+        });
+        return;
+      }
+
+      int generated = 0;
+      int unavailable = 0;
+
+      // Generate one outfit for each day that has an event.
+      for (final day in week) {
+        if (day.event.trim().isEmpty) continue;
+
+        try {
+          final results = await FashionApi.recommend(
+            wardrobe: wardrobe,
+            occasion: day.event,
+            palette: palette,
+            bodyShape: bodyShape,
+          );
+
+          if (!mounted) return;
+
+          if (results.isEmpty) {
+            setState(() {
+              day.outfit = [];
+              day.score = 0;
+              day.components = {};
+              day.isSaved = false;
+              day.recommendationRequested = true;
+            });
+
+            unavailable++;
+            continue;
+          }
+
+          // Use the first recommendation returned by the API.
+          setState(() {
+            applyRecommendation(day, results.first);
+            day.recommendationRequested = true;
+          });
+
+          if (day.outfit.isEmpty) {
+            unavailable++;
+          } else {
+            generated++;
+          }
+        } catch (e) {
+          if (!mounted) return;
+
+          setState(() {
+            day.outfit = [];
+            day.score = 0;
+            day.components = {};
+            day.recommendationRequested = true;
+          });
+
+          unavailable++;
+        }
+      }
+
       if (!mounted) return;
 
       setState(() {
-        day.options = options;
-        day.index = options.isEmpty ? 0 : occurrence % options.length;
-        day.loading = false;
+        if (generated == 0) {
+          errorMessage =
+              'No suitable outfits found. Check the Suitable For '
+              'occasions of your wardrobe items.';
+        } else if (unavailable > 0) {
+          errorMessage =
+              '$generated outfit(s) generated. '
+              '$unavailable day(s) have no suitable outfit.';
+        } else {
+          errorMessage = '$generated outfits generated successfully!';
+        }
       });
     } catch (e) {
-      _cache.remove(key); // retry pe dobara call ho
       if (!mounted) return;
 
       setState(() {
-        day.error = 'Could not generate outfits. Check your connection.';
-        day.loading = false;
+        errorMessage = e.toString();
       });
+    } finally {
+      if (mounted) {
+        setState(() => loading = false);
+      }
     }
   }
 
-  // Poori wardrobe bhejo, API event ke rules ke hisaab se combinations de.
-  // Selects the most relevant wardrobe items for the chosen event.
-Future<List<List<ClothingItem>>> _fetchOptions(String event) async {
-  final items = WardrobeStore.instance.items;
+  // Apply only items that match the day's exact occasion.
+  void applyRecommendation(
+    PlanDay day,
+    Map<String, dynamic> recommendation,
+  ) {
+    final ids = List<String>.from(
+      recommendation['item_ids'] ?? [],
+    );
 
-  if (items.isEmpty) return [];
+    final actualItems = WardrobeStore.instance.items.where((item) {
+      final matchesId = ids.contains(item.id);
 
-  // Checks whether the selected clothes can form a basic outfit.
-  bool hasOutfitCoverage(List<ClothingItem> clothes) {
-    final categories = clothes.map((item) => item.category.toLowerCase()).toSet();
+      final matchesOccasion = item.suitableFor.any(
+        (occasion) =>
+            occasion.trim().toLowerCase() ==
+            day.event.trim().toLowerCase(),
+      );
 
-    return categories.contains('dress') ||
-        (categories.contains('top') && categories.contains('bottom'));
+      return matchesId && matchesOccasion;
+    }).toList();
+
+    day.outfit = actualItems;
+    day.score = (recommendation['score'] as num?)?.toInt() ?? 0;
+
+    day.components = Map<String, dynamic>.from(
+      recommendation['components'] ?? {},
+    );
+
+    day.isSaved = actualItems.isNotEmpty &&
+        SavedLooksStore.instance.contains(actualItems);
   }
 
-  // First preference: exact event matches.
-  final exactMatches = items.where((item) {
-    return item.suitableFor.any(
-      (occasion) => occasion.toLowerCase() == event.toLowerCase(),
-    );
-  }).toList();
+  // Shuffle the currently selected day's outfit.
+  Future<void> shuffleOutfit() async {
+    if (loading || week.isEmpty) return;
 
-  // Second preference: clothes tagged for related events.
-  final relatedEvents = OccasionOptions.relatedTo(event);
+    final day = week[selected];
 
-  final relatedMatches = items.where((item) {
-    return item.suitableFor.any(
-      (occasion) => relatedEvents.any(
-        (related) => related.toLowerCase() == occasion.toLowerCase(),
-      ),
-    );
-  }).toList();
+    if (!day.recommendationRequested || day.outfit.isEmpty) {
+      await generateRecommendation();
+      return;
+    }
 
-  // Prefer exact matches if they can form an outfit.
-  List<ClothingItem> selectedItems;
+    setState(() {
+      loading = true;
+      errorMessage = null;
+    });
 
-  if (exactMatches.isNotEmpty && hasOutfitCoverage(exactMatches)) {
-    selectedItems = exactMatches;
-  } else if (relatedMatches.isNotEmpty &&
-      hasOutfitCoverage(relatedMatches)) {
-    selectedItems = relatedMatches;
-  } else {
-    // Final fallback: use the entire wardrobe.
-    selectedItems = items;
+    try {
+      await WardrobeStore.instance.ensureLoaded();
+
+      final results = await FashionApi.recommend(
+        wardrobe: WardrobeStore.instance.items,
+        occasion: day.event,
+        palette: palette,
+        bodyShape: bodyShape,
+      );
+
+      if (!mounted) return;
+
+      if (results.isEmpty) {
+        setState(() {
+          errorMessage = 'No other outfit found for this occasion.';
+        });
+        return;
+      }
+
+      final currentIds = day.outfit.map((item) => item.id).toSet();
+
+      final alternatives = results.where((result) {
+        final ids = List<String>.from(result['item_ids'] ?? []);
+        final newIds = ids.toSet();
+
+        return newIds.difference(currentIds).isNotEmpty ||
+            currentIds.difference(newIds).isNotEmpty;
+      }).toList();
+
+      if (alternatives.isEmpty) {
+        setState(() {
+          errorMessage = 'No alternative combination found.';
+        });
+        return;
+      }
+
+      setState(() {
+        applyRecommendation(day, alternatives.first);
+
+        if (day.outfit.isEmpty) {
+          errorMessage = 'No suitable outfit found for this occasion.';
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        errorMessage = e.toString();
+      });
+    } finally {
+      if (mounted) {
+        setState(() => loading = false);
+      }
+    }
   }
 
-  final combos = await OutfitApi.generate(
-    event: event,
-    items: selectedItems,
-  );
-
-  final byId = {
-    for (final item in items) item.id: item,
-  };
-
-  return combos
-      .map((combo) =>
-          combo.map((id) => byId[id]).whereType<ClothingItem>().toList())
-      .where((combo) => combo.isNotEmpty)
-      .toList();
-}
-  // Shuffle: us event ki saari combinations me se agli dikhao.
-  void shuffleOutfit() {
+  // Save or remove the selected day's outfit.
+  void toggleSave() {
     if (week.isEmpty) return;
 
     final day = week[selected];
 
-    if (day.loading) return;
-
-    if (day.options.length <= 1) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No more combinations for this event'),
-          duration: Duration(seconds: 1),
-        ),
-      );
-      return;
-    }
-
-    setState(() {
-      day.index = (day.index + 1) % day.options.length;
-    });
-  }
-
-  void toggleSave() {
-    final day = week[selected];
-
     if (day.outfit.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No outfit available to save')),
-      );
+      showMessage('No outfit available to save.');
       return;
     }
 
-    final store = SavedLooksStore.instance;
-    final wasSaved = store.contains(day.outfitId);
-
-    store.toggle(day.outfit, label: day.fullLabel);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          wasSaved ? 'Removed from Saved Looks' : 'Added to Saved Looks',
-          style: const TextStyle(fontFamily: 'Gelasio'),
-        ),
-        backgroundColor: Appcolors.maroon,
-        duration: const Duration(seconds: 1),
-      ),
+    SavedLooksStore.instance.toggle(
+      day.outfit,
+      label: 'Planner - ${day.event}',
     );
 
-    setState(() {});
+    setState(() {
+      day.isSaved = SavedLooksStore.instance.contains(day.outfit);
+    });
+
+    showMessage(
+      day.isSaved
+          ? 'Look saved successfully!'
+          : 'Look removed from Saves.',
+    );
   }
 
-  void changeSchedule() {
-    final schedule = <DateTime, String>{};
+  void showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
 
-    for (final day in week) {
-      schedule[DateTime(day.date.year, day.date.month, day.date.day)] =
-          day.event;
+  void openChangeSchedule() {
+    context.push(
+      '/planner-schedule',
+      extra: widget.schedule,
+    );
+  }
+
+  void openNextWeekSchedule() {
+    context.push('/planner-schedule');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (week.isEmpty) {
+      return Scaffold(
+        body: Row(
+          children: const [
+            ElanSidebar(selectedIndex: 2),
+            Expanded(
+              child: ColoredBox(
+                color: Appcolors.beige,
+                child: Center(child: Text('No schedule found')),
+              ),
+            ),
+          ],
+        ),
+      );
     }
 
-    context.go('/planner', extra: schedule);
-  }
+    final current = week[selected];
 
-  void addNextWeek() {
-    context.go('/planner');
-  }
-
-  Widget _header() => const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Scaffold(
+      body: Row(
         children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(20, 15, 20, 10),
-            child: Text(
-              'Weekly Planner',
-              style: TextStyle(fontFamily: 'Gelasio', fontSize: 23),
+          const ElanSidebar(selectedIndex: 2),
+          Expanded(
+            child: Container(
+              color: Appcolors.beige,
+              child: Column(
+                children: [
+                  _header(),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        children: [
+                          const Text(
+                            'Your Outfits for this week',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          _dateChips(),
+                          const SizedBox(height: 22),
+
+                          // Main recommendation button stays above the preview.
+                          _recommendationButton(),
+
+                          const SizedBox(height: 18),
+
+                          if (loading)
+                            const Padding(
+                              padding: EdgeInsets.all(15),
+                              child: CircularProgressIndicator(),
+                            ),
+
+                          if (errorMessage != null)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: 14,
+                              ),
+                              child: Text(
+                                errorMessage!,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: errorMessage!.contains(
+                                    'successfully',
+                                  )
+                                      ? Colors.green.shade800
+                                      : Appcolors.maroon,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+
+                          _outfitSection(current),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          Divider(color: Colors.white),
         ],
+      ),
+    );
+  }
+
+  Widget _header() => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(
+          horizontal: 20,
+          vertical: 10,
+        ),
+        decoration: const BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: Appcolors.maroon,
+              width: 0.5,
+            ),
+          ),
+        ),
+        child: const Text(
+          'Weekly Planner',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
       );
+
+  Widget _recommendationButton() {
+    return SizedBox(
+      width: 310,
+      height: 52,
+      child: ElevatedButton.icon(
+        onPressed: loading ? null : generateRecommendation,
+        icon: const Icon(Icons.auto_awesome, size: 21),
+        label: const Text(
+          'Get Recommendation',
+          style: TextStyle(
+            fontFamily: 'Gelasio',
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Appcolors.maroon,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: Appcolors.maroon.withOpacity(0.5),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _dateChips() => Container(
         padding: const EdgeInsets.all(10),
@@ -288,7 +485,12 @@ Future<List<List<ClothingItem>>> _fetchOptions(String event) async {
             final isSelected = i == selected;
 
             return GestureDetector(
-              onTap: () => setState(() => selected = i),
+              onTap: () {
+                setState(() {
+                  selected = i;
+                  errorMessage = null;
+                });
+              },
               child: Container(
                 width: 44,
                 height: 36,
@@ -300,7 +502,6 @@ Future<List<List<ClothingItem>>> _fetchOptions(String event) async {
                 child: Text(
                   week[i].dayLabel,
                   style: const TextStyle(
-                    fontFamily: 'Gelasio',
                     color: Colors.white,
                     fontSize: 13,
                   ),
@@ -311,106 +512,96 @@ Future<List<List<ClothingItem>>> _fetchOptions(String event) async {
         ),
       );
 
-  Widget _outfitImage(ClothingItem item) => Container(
-        width: 125,
-        height: 175,
-        margin: const EdgeInsets.all(6),
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(
-          color: Appcolors.beige,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Column(
-          children: [
-            Expanded(
-              child: Image.memory(
-                item.image,
-                fit: BoxFit.contain,
-                width: double.infinity,
-                errorBuilder: (_, __, ___) =>
-                    const Icon(Icons.checkroom, size: 45),
-              ),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              item.category,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontFamily: 'Gelasio',
-                fontSize: 11,
-              ),
-            ),
-          ],
-        ),
-      );
+  // Sort clothes so the top appears above the bottom.
+  List<ClothingItem> orderedOutfit(List<ClothingItem> outfit) {
+    const order = [
+      'top',
+      'jacket',
+      'dress',
+      'bottom',
+      'footwear',
+      'bag',
+      'accessories',
+    ];
 
-  // Outfit card ke andar ka content: loading / error / empty / outfit.
-  Widget _outfitBody(PlanDay day) {
-    if (day.loading) {
-      return Padding(
-        padding: const EdgeInsets.all(30),
-        child: Column(
-          children: [
-            const CircularProgressIndicator(color: Appcolors.maroon),
-            const SizedBox(height: 14),
-            Text(
-              'Styling your ${day.event} look...',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontFamily: 'Gelasio', fontSize: 12),
-            ),
-          ],
+    final result = List<ClothingItem>.from(outfit);
+
+    result.sort((a, b) {
+      final aIndex = order.indexOf(a.category.toLowerCase());
+      final bIndex = order.indexOf(b.category.toLowerCase());
+
+      return (aIndex == -1 ? 99 : aIndex)
+          .compareTo(bIndex == -1 ? 99 : bIndex);
+    });
+
+    return result;
+  }
+
+  // Show clothing images vertically.
+  Widget _outfitPreview(PlanDay day) {
+    if (!day.recommendationRequested) {
+      return const SizedBox(
+        height: 280,
+        child: Center(
+          child: Text(
+            'Click Get Recommendation\nto find your best outfit.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontStyle: FontStyle.italic),
+          ),
         ),
       );
     }
 
-    if (day.error != null) {
-      return Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            Text(day.error!, textAlign: TextAlign.center),
-            const SizedBox(height: 10),
-            ElevatedButton(
-              onPressed: () => _loadDay(day, 0),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Appcolors.maroon,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Retry'),
-            ),
-          ],
+    if (day.outfit.isEmpty) {
+      return const SizedBox(
+        height: 280,
+        child: Center(
+          child: Text(
+            'No suitable outfit available\nfor this occasion.',
+            textAlign: TextAlign.center,
+          ),
         ),
       );
     }
 
-    if (day.options.isEmpty) {
-      final wardrobeEmpty = WardrobeStore.instance.isEmpty;
-
-      return Padding(
-        padding: const EdgeInsets.all(30),
-        child: Text(
-          wardrobeEmpty
-              ? 'Add clothes to your wardrobe to generate outfits.'
-              : 'No suitable outfit found for "${day.event}". '
-                  'Try adding more clothes to your wardrobe.',
-          textAlign: TextAlign.center,
-        ),
-      );
-    }
+    final items = orderedOutfit(day.outfit);
 
     return Column(
-      children: [
-        Wrap(
-          alignment: WrapAlignment.center,
-          children: day.outfit.map(_outfitImage).toList(),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Outfit ${day.index + 1} of ${day.options.length}',
-          style: const TextStyle(fontSize: 11, color: Colors.black54),
-        ),
-      ],
+      children: items.map((item) {
+        return Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: Appcolors.beige.withOpacity(0.55),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            children: [
+              SizedBox(
+                height: 155,
+                child: Image.memory(
+                  item.image,
+                  fit: BoxFit.contain,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                item.category,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (item.colour.trim().isNotEmpty)
+                Text(
+                  item.colour,
+                  style: const TextStyle(fontSize: 10),
+                ),
+            ],
+          ),
+        );
+      }).toList(),
     );
   }
 
@@ -419,74 +610,87 @@ Future<List<List<ClothingItem>>> _fetchOptions(String event) async {
           final narrow = constraints.maxWidth < 650;
 
           final outfitCard = Container(
-            width: narrow ? double.infinity : 430,
-            padding: const EdgeInsets.all(12),
+            width: narrow ? double.infinity : 280,
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: _cardColor,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Column(
               children: [
                 Text(
                   day.fullLabel,
                   style: const TextStyle(
-                    fontFamily: 'Gelasio',
-                    fontSize: 13,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                if (day.event.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    day.event,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontFamily: 'Gelasio',
-                      fontSize: 12,
-                      fontStyle: FontStyle.italic,
+                if (day.event.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      day.event,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontStyle: FontStyle.italic,
+                      ),
                     ),
                   ),
-                ],
-                const SizedBox(height: 12),
-                _outfitBody(day),
+                const SizedBox(height: 14),
+                _outfitPreview(day),
               ],
             ),
           );
 
           final actions = Container(
-            width: narrow ? double.infinity : 220,
-            padding: const EdgeInsets.all(12),
+            width: narrow ? double.infinity : 190,
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: _cardColor,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Column(
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    _actionBtn(Icons.shuffle, 'Shuffle outfit', shuffleOutfit),
-                    _actionBtn(
-                      SavedLooksStore.instance.contains(day.outfitId)
-                          ? Icons.favorite
-                          : Icons.favorite_border,
-                      'Add to Saves',
-                      toggleSave,
-                    ),
-                  ],
+                _actionBtn(
+                  Icons.shuffle,
+                  'Shuffle Outfit',
+                  loading ? null : shuffleOutfit,
                 ),
                 const SizedBox(height: 12),
                 _actionBtn(
-                  Icons.edit_calendar,
-                  'Change Schedule',
-                  changeSchedule,
-                  fullWidth: true,
+                  day.isSaved
+                      ? Icons.favorite
+                      : Icons.favorite_border,
+                  day.isSaved ? 'Saved' : 'Add to Saves',
+                  day.outfit.isEmpty ? null : toggleSave,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 _actionBtn(
-                  Icons.add,
-                  "Add Next Week's Schedule",
-                  addNextWeek,
-                  fullWidth: true,
+                  Icons.calendar_month,
+                  'Change Schedule',
+                  openChangeSchedule,
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: openNextWeekSchedule,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Appcolors.maroon,
+                      side: const BorderSide(
+                        color: Appcolors.maroon,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 12,
+                      ),
+                    ),
+                    child: const Text(
+                      "Add Next Week's Schedule",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 11),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -496,7 +700,7 @@ Future<List<List<ClothingItem>>> _fetchOptions(String event) async {
             return Column(
               children: [
                 outfitCard,
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 actions,
               ],
             );
@@ -504,111 +708,49 @@ Future<List<List<ClothingItem>>> _fetchOptions(String event) async {
 
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Expanded(child: outfitCard),
-              const SizedBox(width: 16),
+              outfitCard,
+              const SizedBox(width: 18),
               actions,
             ],
           );
         },
       );
 
+  // Full-width vertical action button.
   Widget _actionBtn(
     IconData icon,
     String label,
-    VoidCallback onTap, {
-    bool fullWidth = false,
-  }) =>
-      InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          width: fullWidth ? double.infinity : 88,
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 5),
-          decoration: BoxDecoration(
-            color: _chipColor,
+    VoidCallback? onTap,
+  ) {
+    return SizedBox(
+      width: double.infinity,
+      height: 58,
+      child: ElevatedButton(
+        onPressed: onTap,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: _chipColor,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: _chipColor.withOpacity(0.4),
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Column(
-            children: [
-              Icon(icon, color: Colors.white),
-              const SizedBox(height: 4),
-              Text(
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 19),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
                 label,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontFamily: 'Gelasio',
-                  color: Colors.white,
-                  fontSize: 10,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    if (week.isEmpty) {
-      return Scaffold(
-        backgroundColor: Appcolors.beige,
-        body: Row(
-          children: [
-            const ElanSidebar(selectedIndex: 3),
-            Expanded(
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('No schedule found'),
-                    const SizedBox(height: 12),
-                    ElevatedButton(
-                      onPressed: addNextWeek,
-                      child: const Text('Plan your week'),
-                    ),
-                  ],
-                ),
+                style: const TextStyle(fontSize: 11),
               ),
             ),
           ],
         ),
-      );
-    }
-
-    return Scaffold(
-      backgroundColor: Appcolors.beige,
-      body: Row(
-        children: [
-          const ElanSidebar(selectedIndex: 3),
-          Expanded(
-            child: Column(
-              children: [
-                _header(),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      children: [
-                        const Text(
-                          'Your Outfits for this week',
-                          style: TextStyle(
-                            fontFamily: 'Gelasio',
-                            fontSize: 18,
-                            fontStyle: FontStyle.italic,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        _dateChips(),
-                        const SizedBox(height: 24),
-                        _outfitSection(week[selected]),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }
